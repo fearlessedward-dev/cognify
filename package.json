@@ -1,0 +1,12 @@
+{
+  "name": "cognify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cognify 3D Social Space Portal with multi-account support on Netlify",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "@netlify/functions": "^6.1.1",
+    "@netlify/identity": "^2.0.1"
+  }
+}
