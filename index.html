@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cognify v0.1 — Creation Process Demo</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" defer></script>
+  <script src="./src/presets.js" defer></script>
+  <script src="./src/generator.js" defer></script>
+  <script src="./src/logic.js" defer></script>
+  <script src="./src/scene3d.js" defer></script>
+  <script src="./src/spark.js" defer></script>
+  <script src="./src/portal.js" defer></script>
+  <script src="./src/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">C</div>
+        <div>
+          <div class="brand-title">Cognify <span class="badge">v0.1 Demo</span></div>
+          <div class="space-breadcrumb" id="space-title-display">My Starter Space</div>
+        </div>
+      </div>
+
+      <nav class="mode-switch" aria-label="Primary view switch">
+        <button class="mode-btn active" id="btn-mode-world" data-mode="world">3D Space View</button>
+        <button class="mode-btn" id="btn-mode-feed" data-mode="feed">Classic Social Feed</button>
+        <button class="mode-btn" id="btn-mode-spaces" data-mode="spaces">Visit Spaces</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <label class="style-picker-label">
+          <span>Style:</span>
+          <select id="graphic-style-select" class="select-input" title="Choose graphic style">
+            <option value="voxel">Voxel (Blocky)</option>
+            <option value="cozy">Smooth Cozy</option>
+            <option value="cyber">Neon Cyber</option>
+            <option value="minimal">Minimal Studio</option>
+          </select>
+        </label>
+        <button class="btn btn-secondary" id="btn-open-avatar" title="Customize your 3D Avatar">My Avatar</button>
+        <button class="btn btn-secondary" id="btn-open-account" title="Sign up, log in, or publish your Space online">
+          <span class="status-dot" id="account-status-dot"></span>
+          <span id="account-status-label">Sign In</span>
+        </button>
+        <button class="btn btn-secondary" id="btn-ai-settings" title="Use free built-in Spark or connect your own AI">
+          <span class="status-dot" id="ai-status-dot"></span>
+          <span id="ai-status-label">Spark: Free Mode</span>
+        </button>
+        <button class="btn btn-ghost" id="btn-reset-demo" title="Reset demo back to starter state">Reset</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <!-- 3D World View -->
+      <section class="world-stage" id="view-world">
+        <div id="canvas-container" class="canvas-container"></div>
+
+        <!-- Fallback notice if Three.js CDN could not load -->
+        <div id="three-fallback" class="three-fallback hidden">
+          <div class="fallback-card">
+            <h3>3D Engine Offline</h3>
+            <p>Could not load Three.js from the internet CDN. Check your internet connection and refresh, or use the Classic Social Feed and Spark panel right now.</p>
+          </div>
+        </div>
+
+        <!-- Floating Controls Hint & Quick Toolbar -->
+        <div class="world-hud-top">
+          <div class="hud-pill" id="world-hint">
+            Drag items to move &bull; Drag sky to look &bull; WASD to walk &bull; Press E near items
+          </div>
+          <div class="hud-actions" id="owner-quick-actions">
+            <button class="hud-btn" data-quick="add-feed">+ Feed Wall</button>
+            <button class="hud-btn" data-quick="add-guestbook">+ Guestbook</button>
+            <button class="hud-btn" data-quick="add-portal">+ Portal</button>
+            <button class="hud-btn" data-quick="add-synth">+ Mini-App</button>
+            <button class="hud-btn accent hidden" id="btn-publish-online" title="Publish your Space so friends can visit and comment">Publish Space</button>
+            <button class="hud-btn" id="btn-undo" title="Undo last change">Undo</button>
+          </div>
+          <button class="hud-btn accent hidden" id="btn-return-home">Return to My Space</button>
+        </div>
+
+        <!-- Left Creator Toolkit Dock (Free Tools + Pro Preview) -->
+        <div class="creator-dock" id="creator-dock">
+          <div class="dock-section-label">Free Tools</div>
+          <button class="dock-btn" id="btn-open-generator" title="Generate 3D objects from a prompt & theme">
+            <span class="dock-icon">&#9889;</span>
+            <span>Object Gen</span>
+          </button>
+          <button class="dock-btn" id="btn-open-crafter" title="Build custom multi-part creations">
+            <span class="dock-icon">&#9635;</span>
+            <span>Custom Craft</span>
+          </button>
+          <button class="dock-btn" id="btn-open-logic" title="Create interactive WHEN / IF / THEN behaviors">
+            <span class="dock-icon">&#9881;</span>
+            <span>Logic</span>
+          </button>
+          <button class="dock-btn" id="btn-open-painter" title="Customize sky, floor color & graphic style">
+            <span class="dock-icon">&#9680;</span>
+            <span>World Style</span>
+          </button>
+          <button class="dock-btn" id="btn-open-social-drawer" title="Add social widgets, portals, or mini-apps">
+            <span class="dock-icon">&#9733;</span>
+            <span>Social &amp; Apps</span>
+          </button>
+          <div class="dock-divider"></div>
+          <button class="dock-btn pro-preview" id="btn-open-pro-preview" title="Preview future Pro Precision & Selling Tools">
+            <span class="dock-icon">&#9813;</span>
+            <span>Pro Studio</span>
+          </button>
+        </div>
+
+        <!-- Nearby Avatar Interaction Prompt -->
+        <button class="nearby-prompt hidden" id="nearby-prompt"></button>
+
+        <!-- World Feedback Toast -->
+        <div class="world-toast hidden" id="world-toast"></div>
+
+        <!-- Quick Drag-and-Drop Asset Shelf -->
+        <div class="drag-tray" id="drag-asset-tray" title="Drag any item into the 3D Space or click to place">
+          <span class="drag-tray-label">Drag &amp; Drop:</span>
+          <div id="drag-tray-items" class="drag-tray-items"></div>
+        </div>
+
+        <!-- Selected Object Inspector Pill -->
+        <div class="inspector-card hidden" id="object-inspector">
+          <div class="inspector-header">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong id="inspector-name">Object</strong>
+              <span class="badge hidden" id="inspector-role-badge"></span>
+            </div>
+            <button class="icon-close" id="btn-close-inspector" aria-label="Close inspector">&times;</button>
+          </div>
+          <p class="inspector-desc" id="inspector-desc"></p>
+          <div class="inspector-controls">
+            <button class="btn btn-primary btn-sm hidden" id="btn-interact-object">Open / Use</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-install-engine">Install Engine...</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-chassis-engine-power">Engine On/Off</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-detach-engine">Detach Engine</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-toggle-role">Use as Engine</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-edit-in-gen">Edit in Gen</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-customize-parts">Edit Parts</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-join-object">Join With...</button>
+            <button class="btn btn-secondary btn-sm owner-only" id="btn-open-object-logic">Logic</button>
+            <button class="btn btn-secondary btn-sm owner-only" id="btn-move-left" title="Move left">&#8592;</button>
+            <button class="btn btn-secondary btn-sm owner-only" id="btn-move-forward" title="Move back">&#8593;</button>
+            <button class="btn btn-secondary btn-sm owner-only" id="btn-move-back" title="Move forward">&#8595;</button>
+            <button class="btn btn-secondary btn-sm owner-only" id="btn-move-right" title="Move right">&#8594;</button>
+            <button class="btn btn-secondary btn-sm owner-only" id="btn-rotate-object" title="Rotate 45 deg">Rotate</button>
+            <button class="btn btn-danger btn-sm owner-only" id="btn-delete-object">Remove</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Classic Social Feed View -->
+      <section class="feed-stage hidden" id="view-feed">
+        <div class="feed-container">
+          <div class="card composer-card">
+            <h2>Share to Your Cognify Commons</h2>
+            <p class="muted">Anything you post here also updates live on your 3D Social Feed Wall.</p>
+            <textarea id="post-input" rows="3" placeholder="What are you building in your Space today?"></textarea>
+            <div class="composer-footer">
+              <select id="post-tag" class="select-input">
+                <option value="Build Log">#BuildLog</option>
+                <option value="Vibe Check">#VibeCheck</option>
+                <option value="Commons">#Commons</option>
+                <option value="Question">#Question</option>
+              </select>
+              <button class="btn btn-primary" id="btn-publish-post">Post Update</button>
+            </div>
+          </div>
+
+          <div id="feed-list" class="feed-list"></div>
+        </div>
+      </section>
+
+      <!-- Visit Other Spaces Directory -->
+      <section class="spaces-stage hidden" id="view-spaces">
+        <div class="spaces-container">
+          <div class="spaces-header" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+            <div>
+              <h2>Explore Connected Spaces</h2>
+              <p class="muted">Click any Space to step inside it in 3D, check out its widgets, or leave comments others can see.</p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="btn-refresh-spaces">Refresh Online Spaces</button>
+          </div>
+          <div id="spaces-grid" class="spaces-grid"></div>
+        </div>
+      </section>
+
+      <!-- Right Docked Spark AI Panel -->
+      <aside class="spark-panel" aria-label="Spark AI Co-Builder">
+        <div class="spark-header">
+          <div class="spark-avatar" aria-hidden="true">&#10022;</div>
+          <div>
+            <h2>Spark <span class="spark-role">Your Space Builder</span></h2>
+            <p class="spark-sub" id="spark-subtext">Tell me what to build or change in plain English.</p>
+          </div>
+        </div>
+
+        <div class="spark-suggestions" id="spark-suggestions">
+          <button class="chip" data-prompt="Build me a cozy cabin with trees, a couch, and my social feed wall">Cozy Cabin + Feed</button>
+          <button class="chip" data-prompt="Turn this into a neon cyber rooftop lounge with a synth drum pad">Neon Rooftop + Synth</button>
+          <button class="chip" data-prompt="Add a guestbook kiosk and a portal door to Maya's Sky Garden">Guestbook + Portal</button>
+          <button class="chip" data-prompt="Switch graphic style to Smooth Cozy">Try Cozy Style</button>
+          <button class="chip" data-prompt="Add a custom community poll widget">Add Poll Widget</button>
+        </div>
+
+        <div class="spark-messages" id="spark-messages"></div>
+
+        <form class="spark-form" id="spark-form">
+          <input
+            type="text"
+            id="spark-input"
+            placeholder="Ask Spark to build something..."
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary" id="btn-spark-send">Build</button>
+        </form>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal: Guestbook -->
+  <div class="modal-backdrop hidden" id="modal-guestbook">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Space Guestbook</h3>
+        <button class="icon-close" data-close-modal="modal-guestbook">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="guestbook-account-hint" class="muted small"></div>
+        <div id="guestbook-list" class="guestbook-list"></div>
+        <div class="guestbook-form">
+          <input type="text" id="guestbook-author" placeholder="Your name (e.g. @you)" value="@you" />
+          <textarea id="guestbook-note" rows="2" placeholder="Leave a friendly note in this Space..."></textarea>
+          <button class="btn btn-primary" id="btn-sign-guestbook">Sign Guestbook</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Sandboxed Custom Widget -->
+  <div class="modal-backdrop hidden" id="modal-widget">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="widget-modal-title">Custom Creation</h3>
+        <button class="icon-close" data-close-modal="modal-widget">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small">Running inside a safe sandboxed mini-app frame inside this Space.</p>
+        <div id="widget-sandbox-host"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Connect Your Own AI (BYO-AI) -->
+  <div class="modal-backdrop hidden" id="modal-ai-settings">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Connect Your Own AI to Spark</h3>
+        <button class="icon-close" data-close-modal="modal-ai-settings">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          Spark works out of the box in <strong>Free Built-in Mode</strong> (`$0`). For OpenAI, your key stays privately on your PC via the local server (never stored in the browser).
+        </p>
+
+        <label class="field-label">
+          AI Mode
+          <select id="ai-provider-select" class="select-input full">
+            <option value="builtin">Free Built-in Spark (No Key Needed)</option>
+            <option value="server_openai">OpenAI (Local Server Proxy — Safe, No Browser Key)</option>
+            <option value="ollama">Local Ollama (Running on Your PC — No Key Needed)</option>
+            <option value="openrouter">OpenRouter (Browser Key — Test Keys Only)</option>
+            <option value="gemini">Google Gemini (Browser Key — Test Keys Only)</option>
+          </select>
+        </label>
+
+        <div id="ai-server-status-box" class="logic-error hidden" style="background:rgba(108,140,255,0.12);border-color:rgba(108,140,255,0.4);color:#e2e8f0"></div>
+
+        <div id="ai-external-fields" class="hidden">
+          <label class="field-label" id="ai-key-wrap">
+            Browser API Key (Non-OpenAI Test Keys Only)
+            <input type="password" id="ai-api-key" class="text-input full" placeholder="Paste your API key here..." />
+          </label>
+          <label class="field-label">
+            Model Name
+            <input type="text" id="ai-model-name" class="text-input full" placeholder="e.g. gpt-4o-mini" />
+          </label>
+          <label class="field-label hidden" id="ai-endpoint-wrap">
+            Local Endpoint URL
+            <input type="text" id="ai-endpoint-url" class="text-input full" value="http://localhost:11434/v1/chat/completions" />
+          </label>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn btn-primary" id="btn-save-ai-settings">Save Spark Settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Free Tool 1 - Object Generator (Prompt + Theme) -->
+  <div class="modal-backdrop hidden" id="modal-generator">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="gen-modal-title">Object Generator <span class="badge">Free Tool</span></h3>
+        <button class="icon-close" data-close-modal="modal-generator">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="gen-edit-banner" class="logic-error hidden" style="background:rgba(108,140,255,0.16);border-color:rgba(108,140,255,0.45);color:#dbeafe"></div>
+        <p class="muted">Describe anything you want to create and pick a theme. You can also edit its parts afterward!</p>
+        <label class="field-label">
+          What do you want to generate?
+          <input type="text" id="gen-prompt" class="text-input full" placeholder="e.g. mech robot, dragon, crystal fountain, rocket ship, coffee stand..." />
+        </label>
+        <div class="chip-row" id="gen-example-chips">
+          <button type="button" class="chip" data-gen-sample="Mech Robot">Mech Robot</button>
+          <button type="button" class="chip" data-gen-sample="Dragon">Dragon</button>
+          <button type="button" class="chip" data-gen-sample="Crystal Fountain">Crystal Fountain</button>
+          <button type="button" class="chip" data-gen-sample="Retro Arcade Cabinet">Arcade Cabinet</button>
+          <button type="button" class="chip" data-gen-sample="Rocket Ship">Rocket Ship</button>
+          <button type="button" class="chip" data-gen-sample="Cozy Campfire">Campfire</button>
+          <button type="button" class="chip" data-gen-sample="Wizard Tower">Wizard Tower</button>
+        </div>
+        <div class="two-col">
+          <label class="field-label">
+            Theme
+            <select id="gen-theme" class="select-input full">
+              <option value="cozy">Cozy Nature</option>
+              <option value="cyber">Cyberpunk</option>
+              <option value="fantasy">Fantasy</option>
+              <option value="arcade">Retro Arcade</option>
+              <option value="minimal">Minimal Modern</option>
+            </select>
+          </label>
+          <label class="field-label">
+            Main Color
+            <input type="color" id="gen-color" class="color-input" value="#6c8cff" />
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field-label">
+            Avatar Interaction
+            <select id="gen-interaction" class="select-input full">
+              <option value="none">None (Decor)</option>
+              <option value="sit">Sit Here</option>
+              <option value="bounce">Bounce Pad (Jump)</option>
+              <option value="glow">Toggle Glow Light</option>
+              <option value="sound">Play Musical Chime</option>
+              <option value="message">Show Greeting Note</option>
+            </select>
+          </label>
+          <label class="field-label hidden" id="gen-message-wrap">
+            Greeting Note
+            <input type="text" id="gen-message" class="text-input full" value="Welcome to my Space!" />
+          </label>
+        </div>
+        <label class="field-label">
+          Item Role
+          <select id="gen-role" class="select-input full">
+            <option value="none">Standard Item</option>
+            <option value="engine">Use as Engine (Supplies Power)</option>
+          </select>
+        </label>
+        <div class="modal-actions gap-row">
+          <button class="btn btn-secondary" id="btn-gen-to-crafter">Customize Parts</button>
+          <button class="btn btn-primary hidden" id="btn-gen-update">Update Selected Object</button>
+          <button class="btn btn-primary" id="btn-gen-drop">Generate New into Space</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Free Tool 2 - Custom Craft Workshop -->
+  <div class="modal-backdrop hidden" id="modal-crafter">
+    <div class="modal-card modal-wide modal-flex">
+      <div class="modal-header">
+        <h3>Custom Craft Workshop <span class="badge">Free Tool</span></h3>
+        <button class="icon-close" data-close-modal="modal-crafter">&times;</button>
+      </div>
+      <div class="modal-tabs" role="tablist" aria-label="Custom Craft tabs">
+        <button type="button" class="tab-btn active" id="btn-craft-tab-parts" data-craft-tab="parts">Parts &amp; Look</button>
+        <button type="button" class="tab-btn" id="btn-craft-tab-behavior" data-craft-tab="behavior">
+          Behavior <span class="badge" id="craft-behavior-count">0</span>
+        </button>
+      </div>
+      <div class="modal-body modal-scroll-body">
+        <div class="crafter-top">
+          <label class="field-label flex-1">
+            Creation Name
+            <input type="text" id="craft-name" class="text-input full" value="My Custom Creation" />
+          </label>
+          <label class="field-label">
+            Avatar Interaction
+            <select id="craft-interaction" class="select-input">
+              <option value="none">None (Decor)</option>
+              <option value="sit">Sit Here</option>
+              <option value="bounce">Bounce Pad (Jump)</option>
+              <option value="glow">Toggle Glow Light</option>
+              <option value="sound">Play Musical Chime</option>
+              <option value="message">Show Greeting Note</option>
+            </select>
+          </label>
+          <label class="field-label">
+            Item Role
+            <select id="craft-role" class="select-input">
+              <option value="none">Standard Item</option>
+              <option value="engine">Use as Engine</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Tab 1: Parts & Look -->
+        <div id="craft-panel-parts" class="craft-tab-panel">
+          <div class="crafter-add-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" data-add-part="box">+ Block</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-part="cylinder">+ Pillar</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-part="sphere">+ Dome</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-part="cone">+ Cone</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-add-part="torus">+ Ring</button>
+          </div>
+
+          <div class="crafter-layout">
+            <div class="crafter-parts-list" id="craft-parts-list"></div>
+            <div class="crafter-part-editor" id="craft-part-editor">
+              <p class="muted">Select or add a part to adjust its position, size, color, and glow.</p>
+            </div>
+          </div>
+
+          <div class="saved-creations-bar">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="muted small">Combine another Space object into this piece:</span>
+              <select id="craft-import-select" class="select-input"></select>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-craft-import">+ Merge Parts</button>
+            </div>
+            <span class="muted small">Saved Creations (click to place copy):</span>
+            <div id="saved-creations-list" class="chip-row"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Behavior (Shares Logic Workshop rules) -->
+        <div id="craft-panel-behavior" class="craft-tab-panel hidden">
+          <div class="logic-demo-bar">
+            <span class="muted small">Editable Presets (click to load into the WHEN / IF / THEN editor):</span>
+            <div class="chip-row" id="craft-behavior-presets">
+              <button type="button" class="chip" data-craft-preset="toggle_light">When clicked, toggle light</button>
+              <button type="button" class="chip" data-craft-preset="show_message">When clicked, show message</button>
+              <button type="button" class="chip" data-craft-preset="change_color">When clicked, change color</button>
+              <button type="button" class="chip" data-craft-preset="prox_light">When avatar nears, light ON</button>
+              <button type="button" class="chip" data-craft-preset="timer_color">Every 5s, change color</button>
+            </div>
+          </div>
+
+          <div class="logic-grid">
+            <div class="logic-col">
+              <div class="logic-section-head">
+                <strong>Saved &amp; Draft Behaviors</strong>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-craft-new-rule">+ New Rule</button>
+              </div>
+              <div id="craft-rules-list" class="logic-rules-list"></div>
+              <div id="craft-test-status" class="craft-test-status hidden"></div>
+            </div>
+            <div class="logic-col" id="craft-rule-editor-mount"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer-sticky">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-crafter">Cancel</button>
+        <div class="gap-row" style="display:flex">
+          <button type="button" class="btn btn-secondary" id="btn-craft-save-library">Save to My Creations</button>
+          <button type="button" class="btn btn-primary" id="btn-craft-place">Place in 3D Space</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Free Tool 3 - World & Style Painter -->
+  <div class="modal-backdrop hidden" id="modal-painter">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>World &amp; Style Painter <span class="badge">Free Tool</span></h3>
+        <button class="icon-close" data-close-modal="modal-painter">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label">
+          Graphic Style
+          <select id="painter-style" class="select-input full">
+            <option value="voxel">Voxel (Blocky)</option>
+            <option value="cozy">Smooth Cozy</option>
+            <option value="cyber">Neon Cyber</option>
+            <option value="minimal">Minimal Studio</option>
+          </select>
+        </label>
+        <label class="field-label">
+          Sky &amp; Lighting Atmosphere
+          <select id="painter-atmosphere" class="select-input full">
+            <option value="daylight">Bright Daylight</option>
+            <option value="sunset">Warm Sunset</option>
+            <option value="midnight">Midnight Glow</option>
+            <option value="aurora">Northern Aurora</option>
+          </select>
+        </label>
+        <div class="field-label">
+          Floor Color
+          <div class="swatch-row">
+            <button type="button" class="swatch" data-floor-tint="" title="Default for style">Auto</button>
+            <button type="button" class="swatch" data-floor-tint="#588157" style="background:#588157"></button>
+            <button type="button" class="swatch" data-floor-tint="#b08968" style="background:#b08968"></button>
+            <button type="button" class="swatch" data-floor-tint="#1e293b" style="background:#1e293b"></button>
+            <button type="button" class="swatch" data-floor-tint="#4c1d95" style="background:#4c1d95"></button>
+            <button type="button" class="swatch" data-floor-tint="#f1f5f9" style="background:#f1f5f9;color:#0f172a"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Free Tool 4 - Social & Interactive Widgets -->
+  <div class="modal-backdrop hidden" id="modal-social-drawer">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Social &amp; Mini-App Widgets <span class="badge">Free Tool</span></h3>
+        <button class="icon-close" data-close-modal="modal-social-drawer">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Embed your social network or interactive mini-apps right inside your 3D Space:</p>
+        <div class="widget-grid">
+          <button class="widget-pick-btn" data-drop-widget="feed_wall">
+            <strong>Live Social Feed Wall</strong>
+            <span>Displays your latest Cognify posts on a 3D billboard.</span>
+          </button>
+          <button class="widget-pick-btn" data-drop-widget="guestbook">
+            <strong>Space Guestbook</strong>
+            <span>Lets visitors read &amp; leave friendly notes in your room.</span>
+          </button>
+          <button class="widget-pick-btn" data-drop-widget="portal_maya">
+            <strong>Portal to @maya's Garden</strong>
+            <span>Interactive 3D doorway to a friend's Space.</span>
+          </button>
+          <button class="widget-pick-btn" data-drop-widget="portal_kai">
+            <strong>Portal to @kai's Arcade</strong>
+            <span>Interactive 3D doorway to a cyber arcade Space.</span>
+          </button>
+          <button class="widget-pick-btn" data-drop-widget="synth">
+            <strong>8-Pad Synth Mini-App</strong>
+            <span>Playable musical synth kiosk inside your world.</span>
+          </button>
+          <button class="widget-pick-btn" data-drop-widget="poll">
+            <strong>Community Poll Widget</strong>
+            <span>Interactive voting board for visitors.</span>
+          </button>
+          <button class="widget-pick-btn" data-drop-widget="sketch">
+            <strong>Pixel Doodle Board</strong>
+            <span>Paintable pixel art frame inside your Space.</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Future Pro Studio Preview -->
+  <div class="modal-backdrop hidden" id="modal-pro-preview">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Cognify Pro Studio <span class="badge pro-badge">Coming Later</span></h3>
+        <button class="icon-close" data-close-modal="modal-pro-preview">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          Cognify gives everyone the <strong>Free Creator Toolkit</strong> out of the box. Later, creators who want deeper precision and commercial selling tools can upgrade to <strong>Pro Studio</strong>:
+        </p>
+        <ul class="pro-feature-list">
+          <li><strong>Precision Snap &amp; Fine Transform:</strong> Exact grid snapping, sub-unit rotation, and multi-part grouping.</li>
+          <li><strong>Custom Materials &amp; Shader Lab:</strong> Glass, metallic, animated textures, and custom 3D mesh imports.</li>
+          <li><strong>Creator Storefront &amp; Licensing:</strong> Package custom objects, mini-apps, or full Space templates to sell to other Cognify users.</li>
+        </ul>
+        <div class="modal-actions">
+          <button class="btn btn-primary" data-close-modal="modal-pro-preview">Got It — Back to Free Tools</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Avatar Customizer -->
+  <div class="modal-backdrop hidden" id="modal-avatar">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Customize Your 3D Avatar</h3>
+        <button class="icon-close" data-close-modal="modal-avatar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Your Avatar walks through Spaces, sits on furniture, and interacts with your creations.</p>
+        <label class="field-label">
+          Avatar Name / Handle
+          <input type="text" id="avatar-name" class="text-input full" value="@you" />
+        </label>
+        <div class="two-col">
+          <label class="field-label">
+            Skin Tone
+            <input type="color" id="avatar-skin" class="color-input" value="#f3c6a5" />
+          </label>
+          <label class="field-label">
+            Hair Color
+            <input type="color" id="avatar-hair" class="color-input" value="#1e1b4b" />
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field-label">
+            Clothing Main (Jacket)
+            <input type="color" id="avatar-body" class="color-input" value="#6c8cff" />
+          </label>
+          <label class="field-label">
+            Clothing Accent (Trim)
+            <input type="color" id="avatar-accent" class="color-input" value="#34d399" />
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field-label">
+            Headgear Accessory
+            <select id="avatar-hat" class="select-input full">
+              <option value="headphones">Headphones</option>
+              <option value="cap">Baseball Cap</option>
+              <option value="crown">Gold Crown</option>
+              <option value="wizard">Wizard Hat</option>
+              <option value="visor">Full Cyber Visor</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label class="field-label">
+            Half-Visor Accessory
+            <select id="avatar-half-visor" class="select-input full">
+              <option value="0">Off</option>
+              <option value="1">On (Cyan Half-Visor)</option>
+            </select>
+          </label>
+        </div>
+        <div class="two-col">
+          <label class="field-label">
+            Avatar Style
+            <select id="avatar-variant" class="select-input full">
+              <option value="auto">Match World Style (Recommended)</option>
+              <option value="expressive_voxel">Expressive Voxel</option>
+              <option value="soft_cartoon">Soft Cozy Cartoon</option>
+              <option value="anime_cyber">Anime Neon-Tech (Cyber)</option>
+              <option value="minimal_maquette">Minimal Studio Maquette</option>
+              <option value="chunky_toy">Chunky Toy Figure</option>
+              <option value="cyber_slim">Cyber Base: Slim &amp; Angular</option>
+              <option value="cyber_round">Cyber Base: Softly Rounded</option>
+              <option value="cyber_sturdy">Cyber Base: Sturdy Squared</option>
+              <option value="classic">Classic Blocky (Legacy)</option>
+            </select>
+          </label>
+          <label class="field-label">
+            Avatar Size
+            <select id="avatar-scale" class="select-input full">
+              <option value="0.85">Compact</option>
+              <option value="1">Normal</option>
+              <option value="1.2">Tall</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-primary" id="btn-save-avatar">Save Avatar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Free Tool - Logic Workshop (WHEN / IF / THEN) -->
+  <div class="modal-backdrop hidden" id="modal-logic">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <h3>Logic Workshop <span class="badge">Free Tool</span></h3>
+        <button class="icon-close" data-close-modal="modal-logic">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="logic-demo-bar">
+          <span class="muted small">Try Functional Demos (Built with pure Logic rules):</span>
+          <div class="chip-row">
+            <button type="button" class="chip" data-load-demo="connected">Demo A: Button + Door + Light</button>
+            <button type="button" class="chip" data-load-demo="proximity">Demo B: Proximity Auto-Light</button>
+            <button type="button" class="chip" data-load-demo="machine">Demo C: Switch + Rotating Rotor</button>
+          </div>
+        </div>
+
+        <div class="logic-object-bar">
+          <label class="field-label flex-1" style="margin:0">
+            Selected Object
+            <select id="logic-object-select" class="select-input full"></select>
+          </label>
+          <div class="logic-vars-box" id="logic-vars-display"></div>
+        </div>
+
+        <div class="logic-grid">
+          <!-- Left: Existing Behaviors + Connections + Event Log -->
+          <div class="logic-col">
+            <div class="logic-section-head">
+              <strong>Behaviors on This Object</strong>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-new-logic-rule">+ New Rule</button>
+            </div>
+            <div id="logic-rules-list" class="logic-rules-list"></div>
+
+            <div class="logic-section-head" style="margin-top:8px">
+              <strong>Space Connections</strong>
+            </div>
+            <div id="logic-connections-list" class="logic-sublist"></div>
+
+            <div class="logic-section-head" style="margin-top:8px">
+              <strong>Event Log</strong>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-logic-log">Clear</button>
+            </div>
+            <div id="logic-event-log" class="logic-sublist"></div>
+          </div>
+
+          <!-- Right: WHEN / IF / THEN Rule Editor -->
+          <div class="logic-col logic-editor-box">
+            <strong id="logic-editor-title">Create New Behavior</strong>
+            <label class="field-label">
+              Rule Name
+              <input type="text" id="logic-rule-name" class="text-input full" placeholder="e.g. Open Door on Click" value="Custom Behavior" />
+            </label>
+
+            <div class="logic-block">
+              <div class="logic-keyword">WHEN</div>
+              <select id="logic-trigger-type" class="select-input full"></select>
+              <div id="logic-trigger-params" class="logic-params"></div>
+            </div>
+
+            <div class="logic-block">
+              <div class="logic-keyword">IF <span class="muted small">(Optional Condition)</span></div>
+              <select id="logic-condition-type" class="select-input full"></select>
+              <div id="logic-condition-params" class="logic-params"></div>
+            </div>
+
+            <div class="logic-block">
+              <div class="logic-section-head">
+                <span class="logic-keyword">THEN <span class="muted small">(Actions)</span></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-add-logic-action">+ Add Action</button>
+              </div>
+              <div id="logic-actions-list" class="logic-actions-list"></div>
+            </div>
+
+            <div id="logic-validation-error" class="logic-error hidden"></div>
+            <div class="modal-actions gap-row">
+              <button type="button" class="btn btn-secondary" id="btn-test-logic-rule">Test Now</button>
+              <button type="button" class="btn btn-primary" id="btn-save-logic-rule">Save Behavior</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Join Objects Into Custom Piece -->
+  <div class="modal-backdrop hidden" id="modal-join">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Join Objects into Custom Piece <span class="badge">Free Tool</span></h3>
+        <button class="icon-close" data-close-modal="modal-join">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Combine two or more objects in your Space into one unified piece you can move, rotate, edit, and save.</p>
+        <div class="field-label">
+          <strong>Starting With:</strong> <span id="join-primary-label"></span>
+        </div>
+        <label class="field-label">
+          New Joined Piece Name
+          <input type="text" id="join-new-name" class="text-input full" value="Joined Custom Piece" />
+        </label>
+        <div class="field-label">
+          Select Objects to Join With:
+          <div id="join-candidates-list" class="logic-sublist" style="max-height:170px"></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+          <input type="checkbox" id="join-replace-originals" checked />
+          <span>Replace original separate objects with the joined piece</span>
+        </label>
+        <div id="join-error" class="logic-error hidden"></div>
+        <div class="modal-actions gap-row">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-join">Cancel</button>
+          <button type="button" class="btn btn-primary" id="btn-confirm-join">Join into Custom Piece</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Install Engine into Chassis -->
+  <div class="modal-backdrop hidden" id="modal-install-engine">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Install Engine</h3>
+        <button class="icon-close" data-close-modal="modal-install-engine">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Choose an item with the <strong>Engine</strong> role to mount into <strong id="install-chassis-name">Car Chassis</strong>:</p>
+        <div id="install-engine-list" class="logic-sublist" style="max-height:220px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Account (Sign Up, Log In & Publish Space Online) -->
+  <div class="modal-backdrop hidden" id="modal-account">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Cognify Account <span class="badge" id="account-portal-badge">Online Portal</span></h3>
+        <button class="icon-close" data-close-modal="modal-account">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="account-auth-section">
+          <div class="modal-tabs" style="padding:0 0 8px;border:none;background:transparent">
+            <button type="button" class="tab-btn active" id="btn-auth-tab-login">Log In</button>
+            <button type="button" class="tab-btn" id="btn-auth-tab-signup">Create Account</button>
+          </div>
+          <p class="muted small" id="account-auth-desc">Sign in so your Space, comments, and posts stay under your own account across devices.</p>
+          <label class="field-label hidden" id="auth-handle-wrap">
+            Display Handle (e.g. @alex)
+            <input type="text" id="auth-handle" class="text-input full" placeholder="@yourname" maxlength="25" />
+          </label>
+          <label class="field-label">
+            Email
+            <input type="email" id="auth-email" class="text-input full" placeholder="tester@example.com" />
+          </label>
+          <label class="field-label">
+            Password <span class="muted small">(8+ chars)</span>
+            <input type="password" id="auth-password" class="text-input full" placeholder="Enter password" />
+          </label>
+          <div id="account-auth-error" class="logic-error hidden"></div>
+          <div class="modal-actions gap-row">
+            <button type="button" class="btn btn-secondary" data-close-modal="modal-account">Cancel</button>
+            <button type="button" class="btn btn-primary" id="btn-auth-submit">Log In</button>
+          </div>
+        </div>
+
+        <div id="account-profile-section" class="hidden">
+          <div class="logic-vars-box" style="margin-bottom:10px">
+            <div>Signed in as <strong id="account-signedin-handle">@you</strong></div>
+            <div class="muted small" id="account-signedin-email"></div>
+          </div>
+          <label class="field-label">
+            Published Space Title
+            <input type="text" id="account-space-title" class="text-input full" maxlength="60" placeholder="My Cognify Space" />
+          </label>
+          <label class="field-label">
+            Space Description
+            <textarea id="account-space-desc" rows="2" class="text-input full" maxlength="220" placeholder="Describe your Space for visitors..."></textarea>
+          </label>
+          <div id="account-profile-msg" class="muted small" style="min-height:18px"></div>
+          <div class="modal-actions gap-row">
+            <button type="button" class="btn btn-secondary" id="btn-logout-account">Log Out</button>
+            <button type="button" class="btn btn-primary" id="btn-account-publish">Save &amp; Publish My Space</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
