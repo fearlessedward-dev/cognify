@@ -315,10 +315,10 @@ document.getElementById("clr").onclick=()=>document.querySelectorAll(".cell").fo
         { shape: "box", pos: [-0.62, 0.72, 0.65], size: [0.22, 0.24, 1.15], color: "#1e293b", emissive: false },
         { shape: "box", pos: [0.62, 0.72, 0.65], size: [0.22, 0.24, 1.15], color: "#1e293b", emissive: false },
         { shape: "box", pos: [0, 0.66, 0.65], size: [1.02, 0.1, 0.95], color: "#334155", emissive: false },
-        { shape: "cylinder", pos: [-0.88, 0.34, 0.9], size: [0.58, 0.28, 0.58], color: "#1e293b", emissive: false },
-        { shape: "cylinder", pos: [0.88, 0.34, 0.9], size: [0.58, 0.28, 0.58], color: "#1e293b", emissive: false },
-        { shape: "cylinder", pos: [-0.88, 0.34, -0.9], size: [0.58, 0.28, 0.58], color: "#1e293b", emissive: false },
-        { shape: "cylinder", pos: [0.88, 0.34, -0.9], size: [0.58, 0.28, 0.58], color: "#1e293b", emissive: false },
+        { shape: "cylinder", pos: [-0.88, 0.34, 0.9], size: [0.58, 0.28, 0.58], color: "#1e293b", emissive: false, rot: [0, 0, 90] },
+        { shape: "cylinder", pos: [0.88, 0.34, 0.9], size: [0.58, 0.28, 0.58], color: "#1e293b", emissive: false, rot: [0, 0, 90] },
+        { shape: "cylinder", pos: [-0.88, 0.34, -0.9], size: [0.58, 0.28, 0.58], color: "#1e293b", emissive: false, rot: [0, 0, 90] },
+        { shape: "cylinder", pos: [0.88, 0.34, -0.9], size: [0.58, 0.28, 0.58], color: "#1e293b", emissive: false, rot: [0, 0, 90] },
         { shape: "box", pos: [-0.48, 0.48, 1.52], size: [0.26, 0.16, 0.1], color: "#fde047", emissive: true },
         { shape: "box", pos: [0.48, 0.48, 1.52], size: [0.26, 0.16, 0.1], color: "#fde047", emissive: true }
       ]
@@ -360,6 +360,45 @@ document.getElementById("clr").onclick=()=>document.querySelectorAll(".cell").fo
       parts: [
         { shape: "box", pos: [0, 1.5, 0], size: [1.8, 3.0, 0.24], color: "#475569", emissive: false },
         { shape: "box", pos: [0.65, 1.4, 0.16], size: [0.2, 0.25, 0.12], color: "#fbbf24", emissive: true }
+      ]
+    },
+    {
+      key: "ceiling_fan",
+      label: "Ceiling Fan",
+      type: "custom_build",
+      color: "#38bdf8",
+      vars: { active: false, spinSpeed: 0 },
+      parts: [
+        { shape: "cylinder", pos: [0, 0.55, 0], size: [0.22, 0.9, 0.22], color: "#334155", emissive: false },
+        { shape: "cylinder", pos: [0, 0.96, 0], size: [0.52, 0.22, 0.52], color: "#38bdf8", emissive: true },
+        { shape: "box", pos: [0, 0.98, 0], size: [2.3, 0.08, 0.32], color: "#e2e8f0", emissive: false },
+        { shape: "box", pos: [0, 0.98, 0], size: [0.32, 0.08, 2.3], color: "#cbd5e1", emissive: false }
+      ],
+      logic: [
+        {
+          id: "fan-on",
+          name: "Fan On (Spin)",
+          enabled: true,
+          trigger: { type: "interact" },
+          condition: { type: "is_inactive" },
+          actions: [
+            { type: "set_var", targetId: "self", varName: "active", op: "set", value: true },
+            { type: "rotate", targetId: "self", mode: "start_spin", speed: 0.14 },
+            { type: "display_message", targetId: "self", text: "Fan spinning!" }
+          ]
+        },
+        {
+          id: "fan-off",
+          name: "Fan Off (Stop)",
+          enabled: true,
+          trigger: { type: "interact" },
+          condition: { type: "is_active" },
+          actions: [
+            { type: "set_var", targetId: "self", varName: "active", op: "set", value: false },
+            { type: "rotate", targetId: "self", mode: "stop_spin" },
+            { type: "display_message", targetId: "self", text: "Fan stopped." }
+          ]
+        }
       ]
     }
   ];

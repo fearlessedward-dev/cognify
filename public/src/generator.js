@@ -46,14 +46,18 @@ window.CognifyGenerator = (function () {
     return { colors: colors, glow: base.glow };
   }
 
-  function part(shape, pos, size, color, emissive) {
-    return {
+  function part(shape, pos, size, color, emissive, rot) {
+    const out = {
       shape: shape,
       pos: pos,
       size: size,
       color: color,
       emissive: !!emissive
     };
+    if (Array.isArray(rot) && (rot[0] || rot[1] || rot[2])) {
+      out.rot = [Number(rot[0]) || 0, Number(rot[1]) || 0, Number(rot[2]) || 0];
+    }
+    return out;
   }
 
   function applyWorldStyleToBlueprint(parts, worldStyleId, palette) {
@@ -82,7 +86,7 @@ window.CognifyGenerator = (function () {
         if (copy.color === "#1e293b" || copy.color === "#334155" || copy.color === "#64748b") {
           copy.color = "#8b5e3c";
         }
-        if (!copy.emissive && copy.shape === "box" && copy.size[0] <= 0.65 && copy.size[2] <= 0.65 && copy.size[1] >= 0.8) {
+        if (!copy.emissive && !copy.rot && copy.shape === "box" && copy.size[0] <= 0.65 && copy.size[2] <= 0.65 && copy.size[1] >= 0.8) {
           copy.shape = "cylinder";
         }
         return copy;
@@ -264,16 +268,33 @@ window.CognifyGenerator = (function () {
         part("box", [0.98, 1.45, -0.1], [1.1, 0.14, 0.82], c2, glow),
         part("cone", [0, 1.0, -1.15], [0.34, 0.75, 0.34], c2, false)
       ];
+    } else if (/\b(fan|ceiling fan|propeller|rotor|windmill)\b/.test(p)) {
+      parts = [
+        part("cylinder", [0, 0.55, 0], [0.22, 0.9, 0.22], c4, false),
+        part("cylinder", [0, 0.96, 0], [0.54, 0.24, 0.54], c0, true),
+        part("box", [0, 0.98, 0], [2.35, 0.08, 0.34], c1, false),
+        part("box", [0, 0.98, 0], [0.34, 0.08, 2.35], c2, false)
+      ];
+    } else if (/\b(plane|airplane|aircraft|jet|glider)\b/.test(p)) {
+      parts = [
+        part("cylinder", [0, 0.8, 0], [0.78, 3.1, 0.78], c0, false, [90, 0, 0]),
+        part("box", [0, 0.85, 0.15], [3.6, 0.14, 0.95], c1, glow),
+        part("box", [0, 0.9, -1.25], [1.4, 0.12, 0.45], c2, false),
+        part("box", [0, 1.32, -1.25], [0.14, 0.82, 0.48], c2, glow),
+        part("cylinder", [0, 0.82, 1.48], [0.52, 0.26, 0.52], "#fde047", true, [90, 0, 0]),
+        part("cylinder", [-0.65, 0.34, 0.45], [0.44, 0.22, 0.44], "#1e293b", false, [0, 0, 90]),
+        part("cylinder", [0.65, 0.34, 0.45], [0.44, 0.22, 0.44], "#1e293b", false, [0, 0, 90])
+      ];
     } else if (/\b(car|vehicle|truck|tank|hover|bike|buggy|chassis)\b/.test(p)) {
       parts = [
         part("box", [0, 0.45, 0], [1.65, 0.44, 3.0], c0, false),
         part("box", [0, 0.94, -0.58], [1.3, 0.52, 1.15], c1, glow),
         part("box", [-0.62, 0.72, 0.65], [0.22, 0.24, 1.15], c4, false),
         part("box", [0.62, 0.72, 0.65], [0.22, 0.24, 1.15], c4, false),
-        part("cylinder", [-0.88, 0.34, 0.9], [0.58, 0.28, 0.58], c4, false),
-        part("cylinder", [0.88, 0.34, 0.9], [0.58, 0.28, 0.58], c4, false),
-        part("cylinder", [-0.88, 0.34, -0.9], [0.58, 0.28, 0.58], c4, false),
-        part("cylinder", [0.88, 0.34, -0.9], [0.58, 0.28, 0.58], c4, false),
+        part("cylinder", [-0.88, 0.34, 0.9], [0.58, 0.28, 0.58], c4, false, [0, 0, 90]),
+        part("cylinder", [0.88, 0.34, 0.9], [0.58, 0.28, 0.58], c4, false, [0, 0, 90]),
+        part("cylinder", [-0.88, 0.34, -0.9], [0.58, 0.28, 0.58], c4, false, [0, 0, 90]),
+        part("cylinder", [0.88, 0.34, -0.9], [0.58, 0.28, 0.58], c4, false, [0, 0, 90]),
         part("box", [-0.48, 0.48, 1.52], [0.26, 0.16, 0.1], "#fde047", true),
         part("box", [0.48, 0.48, 1.52], [0.26, 0.16, 0.1], "#fde047", true)
       ];
@@ -417,33 +438,81 @@ window.CognifyGenerator = (function () {
     const cz = sumZ / valid.length;
 
     const mergedParts = [];
+    const T = typeof window !== "undefined" ? window.THREE : null;
+    const radToDeg = 180 / Math.PI;
+    const degToRad = Math.PI / 180;
+
     valid.forEach(function (o) {
-      const rot = o.rotation || 0;
-      const cosR = Math.cos(rot);
-      const sinR = Math.sin(rot);
       const dxObj = (o.x || 0) - cx;
       const dyObj = o.y || 0;
       const dzObj = (o.z || 0) - cz;
+      const objScale = Number(o.attachScale) || (o.attachedToId ? (o.role === "engine" ? 0.62 : 0.85) : 1.0);
       const objParts = getEditablePartsForObject(o);
+
+      let objQuat = null;
+      if (T) {
+        const yawQ = new T.Quaternion().setFromEuler(new T.Euler(0, o.rotation || 0, 0, "XYZ"));
+        const tiltQ = new T.Quaternion().setFromEuler(new T.Euler(o.rotX || 0, 0, o.rotZ || 0, "YXZ"));
+        objQuat = yawQ.multiply(tiltQ);
+      }
 
       objParts.forEach(function (p) {
         if (mergedParts.length >= 80) return;
-        const px = (p.pos && p.pos[0]) || 0;
-        const py = (p.pos && p.pos[1]) || 0.5;
-        const pz = (p.pos && p.pos[2]) || 0;
-        const rx = px * cosR + pz * sinR;
-        const rz = -px * sinR + pz * cosR;
-        mergedParts.push({
-          shape: p.shape || "box",
-          pos: [
+        const px = ((p.pos && p.pos[0]) || 0) * objScale;
+        const py = ((p.pos && p.pos[1]) || 0.5) * objScale;
+        const pz = ((p.pos && p.pos[2]) || 0) * objScale;
+        const pRotDeg = Array.isArray(p.rot) ? p.rot : [0, 0, 0];
+
+        let nextPos;
+        let nextRot;
+        if (T && objQuat) {
+          const v = new T.Vector3(px, py, pz).applyQuaternion(objQuat);
+          nextPos = [
+            Number((dxObj + v.x).toFixed(2)),
+            Number((dyObj + v.y).toFixed(2)),
+            Number((dzObj + v.z).toFixed(2))
+          ];
+          const pQuat = new T.Quaternion().setFromEuler(
+            new T.Euler((pRotDeg[0] || 0) * degToRad, (pRotDeg[1] || 0) * degToRad, (pRotDeg[2] || 0) * degToRad, "XYZ")
+          );
+          const combinedE = new T.Euler().setFromQuaternion(objQuat.clone().multiply(pQuat), "XYZ");
+          nextRot = [
+            Math.round(combinedE.x * radToDeg),
+            Math.round(combinedE.y * radToDeg),
+            Math.round(combinedE.z * radToDeg)
+          ];
+        } else {
+          const rot = o.rotation || 0;
+          const cosR = Math.cos(rot);
+          const sinR = Math.sin(rot);
+          const rx = px * cosR + pz * sinR;
+          const rz = -px * sinR + pz * cosR;
+          nextPos = [
             Number((dxObj + rx).toFixed(2)),
             Number((dyObj + py).toFixed(2)),
             Number((dzObj + rz).toFixed(2))
-          ],
-          size: (p.size || [1, 1, 1]).slice(),
+          ];
+          nextRot = [
+            Number(pRotDeg[0]) || 0,
+            Math.round((pRotDeg[1] || 0) + rot * radToDeg),
+            Number(pRotDeg[2]) || 0
+          ];
+        }
+
+        const sz = (p.size || [1, 1, 1]).map(function (val) {
+          return Number((Number(val || 1) * objScale).toFixed(2));
+        });
+        const mergedPart = {
+          shape: p.shape || "box",
+          pos: nextPos,
+          size: sz,
           color: p.color || o.color || "#6c8cff",
           emissive: !!p.emissive
-        });
+        };
+        if (nextRot[0] || nextRot[1] || nextRot[2]) {
+          mergedPart.rot = nextRot;
+        }
+        mergedParts.push(mergedPart);
       });
     });
 

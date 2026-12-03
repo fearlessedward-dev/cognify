@@ -212,16 +212,18 @@ window.CognifyLogic = (function () {
         o.y = 0;
         return;
       }
-      const offset = Array.isArray(host.mountOffset) ? host.mountOffset : [0, 0.75, 0.55];
+      const offset = Array.isArray(o.attachOffset)
+        ? o.attachOffset
+        : (Array.isArray(host.mountOffset) ? host.mountOffset : [0, 0.75, 0.55]);
       const rot = host.rotation || 0;
       const cosR = Math.cos(rot);
       const sinR = Math.sin(rot);
-      const rx = offset[0] * cosR + offset[2] * sinR;
-      const rz = -offset[0] * sinR + offset[2] * cosR;
+      const rx = (offset[0] || 0) * cosR + (offset[2] || 0) * sinR;
+      const rz = -(offset[0] || 0) * sinR + (offset[2] || 0) * cosR;
       o.x = Number(((host.x || 0) + rx).toFixed(2));
       o.y = Number(((host.y || 0) + (offset[1] || 0)).toFixed(2));
       o.z = Number(((host.z || 0) + rz).toFixed(2));
-      o.rotation = host.rotation || 0;
+      o.rotation = Number(((host.rotation || 0) + (o.attachYaw || 0)).toFixed(2));
     });
   }
 

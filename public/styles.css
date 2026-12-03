@@ -1126,7 +1126,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 185px;
+  max-height: 150px;
   overflow-y: auto;
 }
 
@@ -1163,12 +1163,17 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px;
-  max-height: 110px;
+  max-height: 96px;
   overflow-y: auto;
   font-size: 11px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+#logic-event-log {
+  max-height: 96px;
+  overflow-y: auto;
 }
 
 .log-warn {
@@ -1350,4 +1355,14 @@ html, body {
   background: var(--accent);
   color: #0b1020;
   border-color: transparent;
+}
+
+.join-merge-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.join-merge-options.hidden {
+  display: none;
 }

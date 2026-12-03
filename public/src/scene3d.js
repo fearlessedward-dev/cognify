@@ -421,38 +421,55 @@ window.CognifyScene3D = (function () {
         ? styleOrIsVoxel.id
         : (styleOrIsVoxel ? "voxel" : "cozy");
       const s = part.size || [1, 1, 1];
-      const p = part.pos || [0, 0.5, 0];
+      const rawPos = part.pos || [0, 0.5, 0];
+      const rotDeg = Array.isArray(part.rot) ? part.rot : [0, 0, 0];
+      const hasRot = Boolean(rotDeg[0] || rotDeg[1] || rotDeg[2]);
+      let targetGroup = group;
+      let p = rawPos;
+      if (hasRot) {
+        const partPivot = new THREE.Group();
+        partPivot.position.set(rawPos[0] || 0, rawPos[1] || 0, rawPos[2] || 0);
+        const degToRad = Math.PI / 180;
+        partPivot.rotation.set(
+          (Number(rotDeg[0]) || 0) * degToRad,
+          (Number(rotDeg[1]) || 0) * degToRad,
+          (Number(rotDeg[2]) || 0) * degToRad
+        );
+        group.add(partPivot);
+        targetGroup = partPivot;
+        p = [0, 0, 0];
+      }
       const w = Math.max(0.1, s[0] || 1);
       const h = Math.max(0.1, s[1] || 1);
       const d = Math.max(0.1, s[2] || 1);
 
       if (styleId === "voxel") {
         if (part.shape === "cone") {
-          addMesh(group, new THREE.BoxGeometry(w, h * 0.38, d), mat, [p[0], p[1] - h * 0.31, p[2]]);
-          addMesh(group, new THREE.BoxGeometry(w * 0.64, h * 0.34, d * 0.64), mat, [p[0], p[1] + h * 0.04, p[2]]);
-          addMesh(group, new THREE.BoxGeometry(w * 0.3, h * 0.3, d * 0.3), mat, [p[0], p[1] + h * 0.35, p[2]]);
+          addMesh(targetGroup, new THREE.BoxGeometry(w, h * 0.38, d), mat, [p[0], p[1] - h * 0.31, p[2]]);
+          addMesh(targetGroup, new THREE.BoxGeometry(w * 0.64, h * 0.34, d * 0.64), mat, [p[0], p[1] + h * 0.04, p[2]]);
+          addMesh(targetGroup, new THREE.BoxGeometry(w * 0.3, h * 0.3, d * 0.3), mat, [p[0], p[1] + h * 0.35, p[2]]);
           return;
         }
         if (part.shape === "torus") {
           const t = Math.max(0.12, Math.min(w, d) * 0.16);
           const halfW = w * 0.44;
           const halfD = d * 0.44;
-          addMesh(group, new THREE.BoxGeometry(w, h, t), mat, [p[0], p[1], p[2] - halfD]);
-          addMesh(group, new THREE.BoxGeometry(w, h, t), mat, [p[0], p[1], p[2] + halfD]);
-          addMesh(group, new THREE.BoxGeometry(t, h, Math.max(0.1, d - t * 2)), mat, [p[0] - halfW, p[1], p[2]]);
-          addMesh(group, new THREE.BoxGeometry(t, h, Math.max(0.1, d - t * 2)), mat, [p[0] + halfW, p[1], p[2]]);
+          addMesh(targetGroup, new THREE.BoxGeometry(w, h, t), mat, [p[0], p[1], p[2] - halfD]);
+          addMesh(targetGroup, new THREE.BoxGeometry(w, h, t), mat, [p[0], p[1], p[2] + halfD]);
+          addMesh(targetGroup, new THREE.BoxGeometry(t, h, Math.max(0.1, d - t * 2)), mat, [p[0] - halfW, p[1], p[2]]);
+          addMesh(targetGroup, new THREE.BoxGeometry(t, h, Math.max(0.1, d - t * 2)), mat, [p[0] + halfW, p[1], p[2]]);
           return;
         }
         if (part.shape === "sphere") {
-          addMesh(group, new THREE.BoxGeometry(w * 0.85, h * 0.72, d * 0.85), mat, [p[0], p[1], p[2]]);
-          addMesh(group, new THREE.BoxGeometry(w * 0.56, h, d * 0.56), mat, [p[0], p[1], p[2]]);
+          addMesh(targetGroup, new THREE.BoxGeometry(w * 0.85, h * 0.72, d * 0.85), mat, [p[0], p[1], p[2]]);
+          addMesh(targetGroup, new THREE.BoxGeometry(w * 0.56, h, d * 0.56), mat, [p[0], p[1], p[2]]);
           return;
         }
         if (part.shape === "cylinder") {
-          addMesh(group, new THREE.BoxGeometry(w * 0.88, h, d * 0.88), mat, p);
+          addMesh(targetGroup, new THREE.BoxGeometry(w * 0.88, h, d * 0.88), mat, p);
           return;
         }
-        addMesh(group, new THREE.BoxGeometry(w, h, d), mat, p);
+        addMesh(targetGroup, new THREE.BoxGeometry(w, h, d), mat, p);
         return;
       }
 
@@ -478,7 +495,7 @@ window.CognifyScene3D = (function () {
             cyberGeo = new THREE.BoxGeometry(w, h, d);
             break;
         }
-        const cyberMesh = addMesh(group, cyberGeo, mat, p);
+        const cyberMesh = addMesh(targetGroup, cyberGeo, mat, p);
         if (part.shape === "box" && Math.max(w, h, d) >= 0.48) {
           const edgeColor = part.emissive ? "#ffffff" : "#22d3ee";
           const edgeLines = new THREE.LineSegments(
@@ -512,7 +529,7 @@ window.CognifyScene3D = (function () {
           geo = new THREE.BoxGeometry(w, h, d);
           break;
       }
-      const added = addMesh(group, geo, mat, p);
+      const added = addMesh(targetGroup, geo, mat, p);
       if (styleId === "minimal" && (part.shape === "box" || part.shape === "cylinder")) {
         const inkLines = new THREE.LineSegments(
           new THREE.EdgesGeometry(geo, 32),
@@ -765,10 +782,19 @@ window.CognifyScene3D = (function () {
 
     function buildObjectMesh(obj, style, posts, spaceOwner, isSelected) {
       if (obj.visible === false) return;
+      const rootGroup = new THREE.Group();
+      rootGroup.position.set(obj.x || 0, obj.y || 0, obj.z || 0);
+      rootGroup.rotation.y = obj.rotation || 0;
+      rootGroup.userData.baseY = obj.y || 0;
+      const tiltGroup = new THREE.Group();
+      tiltGroup.rotation.order = "YXZ";
+      tiltGroup.rotation.x = obj.rotX || 0;
+      tiltGroup.rotation.z = obj.rotZ || 0;
       const group = new THREE.Group();
-      group.position.set(obj.x || 0, obj.y || 0, obj.z || 0);
-      group.rotation.y = obj.rotation || 0;
-      group.userData.baseY = obj.y || 0;
+      tiltGroup.add(group);
+      rootGroup.add(tiltGroup);
+      rootGroup.userData.tiltGroup = tiltGroup;
+      rootGroup.userData.spinGroup = group;
       const isVoxel = style.id === "voxel";
       const isCyber = style.id === "cyber";
       const isCozy = style.id === "cozy";
@@ -1060,24 +1086,29 @@ window.CognifyScene3D = (function () {
       }
 
       if (!obj.attachedToId) {
-        addShadowDisc(group, shadowSize);
+        addShadowDisc(rootGroup, shadowSize);
       }
 
       if (obj.attachedToId) {
-        group.userData.isAttached = true;
-        group.scale.set(0.62, 0.62, 0.62);
+        rootGroup.userData.isAttached = true;
+        const sc = Number(obj.attachScale) || (obj.role === "engine" ? 0.62 : 0.85);
+        tiltGroup.scale.set(sc, sc, sc);
       }
 
       if (obj.role === "engine") {
         const engineOn = obj.vars && obj.vars.engineOn === true;
         const pRing = addMesh(
-          group,
+          rootGroup,
           new THREE.RingGeometry(0.95, 1.12, 24),
           new THREE.MeshBasicMaterial({ color: engineOn ? "#34d399" : "#64748b", side: THREE.DoubleSide }),
           [0, 0.04, 0],
           false
         );
         pRing.rotation.x = -Math.PI / 2;
+        if (obj.attachedToId) {
+          const rs = Number(obj.attachScale) || 0.62;
+          pRing.scale.set(rs, rs, rs);
+        }
       }
 
       if (obj.hasEngineMount) {
@@ -1100,22 +1131,22 @@ window.CognifyScene3D = (function () {
           opacity: 0.92,
           side: THREE.DoubleSide
         });
-        const ring = addMesh(group, ringGeo, ringMat, [0, 0.05, 0], false);
+        const ring = addMesh(rootGroup, ringGeo, ringMat, [0, 0.05, 0], false);
         ring.rotation.x = -Math.PI / 2;
         ring.userData.nonInteractive = true;
         selectionRings.push(ring);
       }
 
       // Attach object id to interactive child meshes for raycasting
-      group.traverse(function (child) {
+      rootGroup.traverse(function (child) {
         if (child.isMesh && !child.userData.nonInteractive) {
           child.userData.objectId = obj.id;
           interactiveMeshes.push(child);
         }
       });
 
-      objectGroupsById[obj.id] = group;
-      worldGroup.add(group);
+      objectGroupsById[obj.id] = rootGroup;
+      worldGroup.add(rootGroup);
     }
 
     function applyHeadgearMesh(headGroup, cfg, style, headTopY, visorY, visorZ, headScale) {
@@ -2552,8 +2583,8 @@ window.CognifyScene3D = (function () {
             const speed = o.vars && Number(o.vars.spinSpeed);
             const grp = objectGroupsById[o.id];
             if (speed && grp) {
-              grp.rotation.y += speed;
-              o.rotation = grp.rotation.y;
+              const target = grp.userData.spinGroup || grp;
+              target.rotation.y += speed;
             }
           });
         }

@@ -141,17 +141,19 @@
             <button class="btn btn-primary btn-sm hidden" id="btn-interact-object">Open / Use</button>
             <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-install-engine">Install Engine...</button>
             <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-chassis-engine-power">Engine On/Off</button>
-            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-detach-engine">Detach Engine</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-detach-engine">Detach</button>
             <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-toggle-role">Use as Engine</button>
             <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-edit-in-gen">Edit in Gen</button>
             <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-customize-parts">Edit Parts</button>
-            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-join-object">Join With...</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-join-object">Join / Fit...</button>
             <button class="btn btn-secondary btn-sm owner-only" id="btn-open-object-logic">Logic</button>
             <button class="btn btn-secondary btn-sm owner-only" id="btn-move-left" title="Move left">&#8592;</button>
             <button class="btn btn-secondary btn-sm owner-only" id="btn-move-forward" title="Move back">&#8593;</button>
             <button class="btn btn-secondary btn-sm owner-only" id="btn-move-back" title="Move forward">&#8595;</button>
             <button class="btn btn-secondary btn-sm owner-only" id="btn-move-right" title="Move right">&#8594;</button>
             <button class="btn btn-secondary btn-sm owner-only" id="btn-rotate-object" title="Rotate 45 deg">Rotate</button>
+            <button class="btn btn-secondary btn-sm owner-only" id="btn-tilt-object" title="Tilt / Pitch 45 deg (make fans/parts face forward)">Tilt X</button>
+            <button class="btn btn-secondary btn-sm owner-only hidden" id="btn-reset-tilt" title="Reset X/Z tilt flat">Flat</button>
             <button class="btn btn-danger btn-sm owner-only" id="btn-delete-object">Remove</button>
           </div>
         </div>
@@ -676,12 +678,12 @@
 
   <!-- Modal: Free Tool - Logic Workshop (WHEN / IF / THEN) -->
   <div class="modal-backdrop hidden" id="modal-logic">
-    <div class="modal-card modal-xl">
+    <div class="modal-card modal-xl modal-flex">
       <div class="modal-header">
         <h3>Logic Workshop <span class="badge">Free Tool</span></h3>
         <button class="icon-close" data-close-modal="modal-logic">&times;</button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body modal-scroll-body">
         <div class="logic-demo-bar">
           <span class="muted small">Try Functional Demos (Built with pure Logic rules):</span>
           <div class="chip-row">
@@ -747,47 +749,86 @@
               </div>
               <div id="logic-actions-list" class="logic-actions-list"></div>
             </div>
-
-            <div id="logic-validation-error" class="logic-error hidden"></div>
-            <div class="modal-actions gap-row">
-              <button type="button" class="btn btn-secondary" id="btn-test-logic-rule">Test Now</button>
-              <button type="button" class="btn btn-primary" id="btn-save-logic-rule">Save Behavior</button>
-            </div>
           </div>
+        </div>
+      </div>
+      <div class="modal-footer-sticky">
+        <div id="logic-validation-error" class="logic-error hidden" style="flex:1"></div>
+        <div class="gap-row" style="margin-left:auto">
+          <button type="button" class="btn btn-secondary" id="btn-test-logic-rule">Test Now</button>
+          <button type="button" class="btn btn-primary" id="btn-save-logic-rule">Save Behavior</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal: Join Objects Into Custom Piece -->
+  <!-- Modal: Combine or Fit Objects in 3D -->
   <div class="modal-backdrop hidden" id="modal-join">
-    <div class="modal-card">
+    <div class="modal-card modal-wide modal-flex">
       <div class="modal-header">
-        <h3>Join Objects into Custom Piece <span class="badge">Free Tool</span></h3>
+        <h3>Combine or Fit Objects <span class="badge">Free Tool</span></h3>
         <button class="icon-close" data-close-modal="modal-join">&times;</button>
       </div>
-      <div class="modal-body">
-        <p class="muted">Combine two or more objects in your Space into one unified piece you can move, rotate, edit, and save.</p>
-        <div class="field-label">
-          <strong>Starting With:</strong> <span id="join-primary-label"></span>
+      <div class="modal-body modal-scroll-body">
+        <div class="logic-demo-bar">
+          <span class="muted small">Choose How to Combine:</span>
+          <div class="chip-row">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+              <input type="radio" name="join-mode" value="fit" checked />
+              <strong>Fit / Mount Onto Host (keeps spin &amp; Logic!)</strong>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+              <input type="radio" name="join-mode" value="merge" />
+              <span>Merge into One Static Piece</span>
+            </label>
+          </div>
         </div>
-        <label class="field-label">
-          New Joined Piece Name
-          <input type="text" id="join-new-name" class="text-input full" value="Joined Custom Piece" />
-        </label>
+
         <div class="field-label">
-          Select Objects to Join With:
-          <div id="join-candidates-list" class="logic-sublist" style="max-height:170px"></div>
+          <strong>Host / Primary Object:</strong> <span id="join-primary-label"></span>
         </div>
-        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
-          <input type="checkbox" id="join-replace-originals" checked />
-          <span>Replace original separate objects with the joined piece</span>
-        </label>
+
+        <div class="field-label">
+          <span id="join-candidates-heading">Select Item(s) to Fit onto This Host:</span>
+          <div id="join-candidates-list" class="logic-sublist" style="max-height:140px"></div>
+        </div>
+
+        <div id="join-fit-options" class="logic-block">
+          <div class="logic-section-head">
+            <strong>Mount Placement &amp; 3D Orientation</strong>
+            <div class="chip-row">
+              <button type="button" class="chip" data-fit-preset="propeller">Front Propeller (Tilt 90&deg;)</button>
+              <button type="button" class="chip" data-fit-preset="roof">Roof / Top</button>
+              <button type="button" class="chip" data-fit-preset="rear">Rear Booster (-90&deg;)</button>
+            </div>
+          </div>
+          <div class="two-col">
+            <label class="field-label">Offset Left / Right (X)<input type="number" step="0.1" min="-4" max="4" id="fit-offset-x" class="text-input full" value="0" /></label>
+            <label class="field-label">Height Offset (Y)<input type="number" step="0.1" min="-2" max="4" id="fit-offset-y" class="text-input full" value="0.55" /></label>
+            <label class="field-label">Front / Back Offset (Z)<input type="number" step="0.1" min="-4" max="4" id="fit-offset-z" class="text-input full" value="1.55" /></label>
+            <label class="field-label">Scale Multiplier<input type="number" step="0.05" min="0.2" max="2.5" id="fit-scale" class="text-input full" value="0.72" /></label>
+            <label class="field-label">Pitch Tilt X (deg)<input type="number" step="15" min="-180" max="180" id="fit-rot-x" class="text-input full" value="90" /></label>
+            <label class="field-label">Roll Z (deg)<input type="number" step="15" min="-180" max="180" id="fit-rot-z" class="text-input full" value="0" /></label>
+          </div>
+          <p class="muted small" style="margin:0">Fitted items follow the host when it moves or drives, while keeping their own spin &amp; Logic triggers (and can be Detached anytime).</p>
+        </div>
+
+        <div id="join-merge-options" class="join-merge-options hidden">
+          <label class="field-label">
+            New Joined Piece Name
+            <input type="text" id="join-new-name" class="text-input full" value="Joined Custom Piece" />
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+            <input type="checkbox" id="join-replace-originals" checked />
+            <span>Replace original separate objects with the joined piece</span>
+          </label>
+        </div>
+
         <div id="join-error" class="logic-error hidden"></div>
-        <div class="modal-actions gap-row">
-          <button type="button" class="btn btn-secondary" data-close-modal="modal-join">Cancel</button>
-          <button type="button" class="btn btn-primary" id="btn-confirm-join">Join into Custom Piece</button>
-        </div>
+      </div>
+      <div class="modal-footer-sticky">
+        <button type="button" class="btn btn-secondary" data-close-modal="modal-join">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-join">Fit Onto Host</button>
       </div>
     </div>
   </div>

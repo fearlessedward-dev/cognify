@@ -155,6 +155,8 @@
   const elBtnInstallEngine = document.getElementById("btn-install-engine");
   const elBtnChassisEnginePower = document.getElementById("btn-chassis-engine-power");
   const elBtnDetachEngine = document.getElementById("btn-detach-engine");
+  const elBtnTiltObject = document.getElementById("btn-tilt-object");
+  const elBtnResetTilt = document.getElementById("btn-reset-tilt");
   const elBtnToggleRole = document.getElementById("btn-toggle-role");
   const elBtnEditInGen = document.getElementById("btn-edit-in-gen");
   const elBtnCustomizeParts = document.getElementById("btn-customize-parts");
@@ -214,7 +216,11 @@
     onSpaceMutated: function () {
       renderInspector();
       if (state.mode === "world") {
-        sceneController.renderState(state);
+        let renderStateObj = getRenderableState();
+        if (onlinePostsCache.length > 0) {
+          renderStateObj = Object.assign({}, renderStateObj, { posts: getCombinedPosts() });
+        }
+        sceneController.renderState(renderStateObj);
       }
       if (renderLogicWorkshopVarsFn) renderLogicWorkshopVarsFn();
       saveState();
@@ -236,6 +242,36 @@
     } else {
       logicEngine.cleanup();
     }
+  }
+
+  function buildPaletteObject(item, x, z) {
+    const obj = {
+      id: makeId("obj"),
+      type: item.type,
+      label: item.label,
+      x: x !== undefined ? x : 0,
+      y: 0,
+      z: z !== undefined ? z : 0,
+      rotation: 0,
+      color: item.color,
+      vars: item.vars ? JSON.parse(JSON.stringify(item.vars)) : { active: false },
+      logic: Array.isArray(item.logic)
+        ? JSON.parse(JSON.stringify(item.logic)).map(function (r) {
+            r.id = makeId("rule");
+            return r;
+          })
+        : []
+    };
+    if (item.targetSpaceId) obj.targetSpaceId = item.targetSpaceId;
+    if (item.interaction) obj.interaction = item.interaction;
+    if (item.isLit !== undefined) obj.isLit = item.isLit;
+    if (item.hasEngineMount) obj.hasEngineMount = true;
+    if (item.canDrive) obj.canDrive = true;
+    if (item.mountOffset) obj.mountOffset = item.mountOffset.slice();
+    if (item.role) obj.role = item.role;
+    if (item.parts) obj.parts = JSON.parse(JSON.stringify(item.parts));
+    window.CognifyLogic.ensureObjectDefaults(obj);
+    return obj;
   }
 
   const sceneController = window.CognifyScene3D.createSceneController(
@@ -280,27 +316,7 @@
         if (!item) return;
         pushUndoSnapshot();
         const space = getCurrentSpace();
-        const placed = {
-          id: makeId("obj"),
-          type: item.type,
-          label: item.label,
-          x: x,
-          y: 0,
-          z: z,
-          rotation: 0,
-          color: item.color,
-          vars: { active: false },
-          logic: []
-        };
-        if (item.targetSpaceId) placed.targetSpaceId = item.targetSpaceId;
-        if (item.interaction) placed.interaction = item.interaction;
-        if (item.isLit !== undefined) placed.isLit = item.isLit;
-        if (item.hasEngineMount) placed.hasEngineMount = true;
-        if (item.canDrive) placed.canDrive = true;
-        if (item.mountOffset) placed.mountOffset = item.mountOffset.slice();
-        if (item.role) placed.role = item.role;
-        if (item.parts) placed.parts = JSON.parse(JSON.stringify(item.parts));
-        window.CognifyLogic.ensureObjectDefaults(placed);
+        const placed = buildPaletteObject(item, x, z);
         space.objects.push(placed);
         state.selectedObjectId = placed.id;
         syncLogicForCurrentSpace();
@@ -519,6 +535,11 @@
       elBtnChassisEnginePower.textContent = window.CognifyLogic.isEnginePowered(attachedEngine) ? "Engine Off" : "Engine On";
     }
     elBtnDetachEngine.classList.toggle("hidden", (!attachedEngine && !obj.attachedToId) || !isOwnerSpace());
+    elBtnDetachEngine.textContent = (attachedEngine || obj.role === "engine") ? "Detach Engine" : "Detach";
+    if (elBtnResetTilt) {
+      const hasTilt = Boolean((obj.rotX && Math.abs(obj.rotX) > 0.01) || (obj.rotZ && Math.abs(obj.rotZ) > 0.01));
+      elBtnResetTilt.classList.toggle("hidden", !hasTilt || !isOwnerSpace());
+    }
   }
 
   function formatShortTime(ts) {
@@ -1069,9 +1090,23 @@
     });
     if (!obj) return;
     pushUndoSnapshot();
-    obj.x = Math.max(-9, Math.min(9, Number(((obj.x || 0) + dx).toFixed(1))));
-    obj.z = Math.max(-9, Math.min(9, Number(((obj.z || 0) + dz).toFixed(1))));
-    obj.rotation = Number(((obj.rotation || 0) + dRot).toFixed(2));
+    if (obj.attachedToId) {
+      if (dx || dz) {
+        const curOff = Array.isArray(obj.attachOffset) ? obj.attachOffset : [0, 0.72, 0.65];
+        obj.attachOffset = [
+          Number((curOff[0] + dx * 0.25).toFixed(2)),
+          curOff[1],
+          Number((curOff[2] + dz * 0.25).toFixed(2))
+        ];
+      }
+      if (dRot) {
+        obj.attachYaw = Number(((obj.attachYaw || 0) + dRot).toFixed(2));
+      }
+    } else {
+      obj.x = Math.max(-9, Math.min(9, Number(((obj.x || 0) + dx).toFixed(1))));
+      obj.z = Math.max(-9, Math.min(9, Number(((obj.z || 0) + dz).toFixed(1))));
+      obj.rotation = Number(((obj.rotation || 0) + dRot).toFixed(2));
+    }
     window.CognifyLogic.syncAttachments(space);
     renderAll();
   }
@@ -1081,6 +1116,36 @@
   document.getElementById("btn-move-forward").addEventListener("click", function () { nudgeSelected(0, -0.8, 0); });
   document.getElementById("btn-move-back").addEventListener("click", function () { nudgeSelected(0, 0.8, 0); });
   document.getElementById("btn-rotate-object").addEventListener("click", function () { nudgeSelected(0, 0, Math.PI / 4); });
+
+  if (elBtnTiltObject) {
+    elBtnTiltObject.addEventListener("click", function () {
+      if (!isOwnerSpace()) return;
+      const space = getCurrentSpace();
+      const obj = (space.objects || []).find(function (o) { return o.id === state.selectedObjectId; });
+      if (!obj) return;
+      pushUndoSnapshot();
+      let next = Number(((obj.rotX || 0) + Math.PI / 4).toFixed(3));
+      if (next > Math.PI + 0.05) next -= Math.PI * 2;
+      obj.rotX = Math.abs(next) < 0.02 ? 0 : next;
+      const deg = Math.round((obj.rotX * 180) / Math.PI);
+      renderAll();
+      showWorldToast((obj.label || "Object") + " Pitch Tilt: " + deg + "°");
+    });
+  }
+
+  if (elBtnResetTilt) {
+    elBtnResetTilt.addEventListener("click", function () {
+      if (!isOwnerSpace()) return;
+      const space = getCurrentSpace();
+      const obj = (space.objects || []).find(function (o) { return o.id === state.selectedObjectId; });
+      if (!obj) return;
+      pushUndoSnapshot();
+      obj.rotX = 0;
+      obj.rotZ = 0;
+      renderAll();
+      showWorldToast('Reset tilt on "' + (obj.label || "Object") + '".');
+    });
+  }
 
   document.getElementById("btn-delete-object").addEventListener("click", function () {
     if (!isOwnerSpace()) return;
@@ -1133,18 +1198,21 @@
     const space = getCurrentSpace();
     const sel = (space.objects || []).find(function (o) { return o.id === state.selectedObjectId; });
     if (!sel) return;
-    const eng = sel.attachedToId ? sel : window.CognifyLogic.getAttachedEngine(space, sel);
-    if (!eng) return;
-    const host = (space.objects || []).find(function (o) { return o.id === eng.attachedToId; });
+    const item = sel.attachedToId ? sel : window.CognifyLogic.getAttachedEngine(space, sel);
+    if (!item) return;
+    const host = (space.objects || []).find(function (o) { return o.id === item.attachedToId; });
     pushUndoSnapshot();
-    eng.attachedToId = null;
-    eng.y = 0;
-    eng.x = Math.min(9.0, Number((((host ? host.x : eng.x) || 0) + 2.0).toFixed(1)));
-    eng.z = Number((((host ? host.z : eng.z) || 0)).toFixed(1));
-    state.selectedObjectId = eng.id;
+    item.attachedToId = null;
+    delete item.attachOffset;
+    delete item.attachScale;
+    delete item.attachYaw;
+    item.y = 0;
+    item.x = Math.min(9.0, Number((((host ? host.x : item.x) || 0) + 2.0).toFixed(1)));
+    item.z = Number((((host ? host.z : item.z) || 0)).toFixed(1));
+    state.selectedObjectId = item.id;
     syncLogicForCurrentSpace();
     renderAll();
-    showWorldToast('Detached "' + (eng.label || "Engine") + '" from ' + (host ? host.label : "chassis") + ".");
+    showWorldToast('Detached "' + (item.label || "Item") + '" from ' + (host ? host.label : "host") + ".");
   });
 
   let installTargetChassisId = null;
@@ -2532,6 +2600,8 @@
     if (!p) {
       editorEl.innerHTML = '<p class="muted">Click "+ Block", "+ Pillar", or "+ Dome" above to add a part.</p>';
     } else {
+      const partRot = Array.isArray(p.rot) ? p.rot : [0, 0, 0];
+      p.rot = [Number(partRot[0]) || 0, Number(partRot[1]) || 0, Number(partRot[2]) || 0];
       editorEl.innerHTML =
         '<div class="two-col">' +
         '<label class="field-label">Color<input type="color" id="part-col" class="color-input" value="' + escapeHtml(p.color || "#6c8cff") + '"></label>' +
@@ -2542,7 +2612,10 @@
         '<label class="slider-row"><span>Front / Back</span><input type="range" min="-2" max="2" step="0.1" data-axis="pos:2" value="' + p.pos[2] + '"><span>' + p.pos[2] + "</span></label>" +
         '<label class="slider-row"><span>Width</span><input type="range" min="0.2" max="3.5" step="0.1" data-axis="size:0" value="' + p.size[0] + '"><span>' + p.size[0] + "</span></label>" +
         '<label class="slider-row"><span>Tallness</span><input type="range" min="0.2" max="3.5" step="0.1" data-axis="size:1" value="' + p.size[1] + '"><span>' + p.size[1] + "</span></label>" +
-        '<label class="slider-row"><span>Depth</span><input type="range" min="0.2" max="3.5" step="0.1" data-axis="size:2" value="' + p.size[2] + '"><span>' + p.size[2] + "</span></label>";
+        '<label class="slider-row"><span>Depth</span><input type="range" min="0.2" max="3.5" step="0.1" data-axis="size:2" value="' + p.size[2] + '"><span>' + p.size[2] + "</span></label>" +
+        '<label class="slider-row"><span>Pitch X</span><input type="range" min="-180" max="180" step="15" data-axis="rot:0" value="' + p.rot[0] + '"><span>' + p.rot[0] + "&deg;</span></label>" +
+        '<label class="slider-row"><span>Yaw Y</span><input type="range" min="-180" max="180" step="15" data-axis="rot:1" value="' + p.rot[1] + '"><span>' + p.rot[1] + "&deg;</span></label>" +
+        '<label class="slider-row"><span>Roll Z</span><input type="range" min="-180" max="180" step="15" data-axis="rot:2" value="' + p.rot[2] + '"><span>' + p.rot[2] + "&deg;</span></label>";
 
       document.getElementById("part-glow").value = p.emissive ? "1" : "0";
       document.getElementById("part-col").addEventListener("input", function (e) {
@@ -2557,8 +2630,9 @@
           const group = split[0];
           const idx = Number(split[1]);
           const val = Number(e.target.value);
+          if (!Array.isArray(p[group])) p[group] = [0, 0, 0];
           p[group][idx] = val;
-          e.target.nextElementSibling.textContent = val;
+          e.target.nextElementSibling.innerHTML = group === "rot" ? val + "&deg;" : String(val);
         });
       });
     }
@@ -2895,20 +2969,7 @@
       });
       pill.addEventListener("click", function () {
         if (!isOwnerSpace()) return;
-        const spec = {
-          type: item.type,
-          label: item.label,
-          color: item.color
-        };
-        if (item.targetSpaceId) spec.targetSpaceId = item.targetSpaceId;
-        if (item.interaction) spec.interaction = item.interaction;
-        if (item.isLit !== undefined) spec.isLit = item.isLit;
-        if (item.hasEngineMount) spec.hasEngineMount = true;
-        if (item.canDrive) spec.canDrive = true;
-        if (item.mountOffset) spec.mountOffset = item.mountOffset.slice();
-        if (item.role) spec.role = item.role;
-        if (item.parts) spec.parts = JSON.parse(JSON.stringify(item.parts));
-        dropObjectIntoSpace(spec);
+        dropObjectIntoSpace(buildPaletteObject(item));
         showWorldToast("Placed " + item.label + " (drag pills onto the floor to place anywhere!)");
       });
       elDragTrayItems.appendChild(pill);
@@ -3324,8 +3385,64 @@
     });
   });
 
-  // 10. Join Objects into Custom Piece Modal
+  // 10. Combine or Fit Objects in 3D Modal
   let joinPrimaryId = null;
+
+  function syncJoinModalModeUI() {
+    const modeEl = document.querySelector("input[name='join-mode']:checked");
+    const mode = modeEl ? modeEl.value : "fit";
+    const fitBox = document.getElementById("join-fit-options");
+    const mergeBox = document.getElementById("join-merge-options");
+    const heading = document.getElementById("join-candidates-heading");
+    const confirmBtn = document.getElementById("btn-confirm-join");
+    if (fitBox) fitBox.classList.toggle("hidden", mode !== "fit");
+    if (mergeBox) mergeBox.classList.toggle("hidden", mode !== "merge");
+    if (heading) {
+      heading.textContent =
+        mode === "fit"
+          ? "Select Item(s) to Fit onto This Host:"
+          : "Select Objects to Merge into One Static Piece:";
+    }
+    if (confirmBtn) {
+      confirmBtn.textContent = mode === "fit" ? "Fit Onto Host" : "Merge into Custom Piece";
+    }
+  }
+
+  document.querySelectorAll("input[name='join-mode']").forEach(function (radio) {
+    radio.addEventListener("change", syncJoinModalModeUI);
+  });
+
+  document.querySelectorAll("[data-fit-preset]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const preset = btn.dataset.fitPreset;
+      const setVal = function (id, v) {
+        const el = document.getElementById(id);
+        if (el) el.value = String(v);
+      };
+      if (preset === "propeller") {
+        setVal("fit-offset-x", 0);
+        setVal("fit-offset-y", 0.55);
+        setVal("fit-offset-z", 1.55);
+        setVal("fit-scale", 0.72);
+        setVal("fit-rot-x", 90);
+        setVal("fit-rot-z", 0);
+      } else if (preset === "roof") {
+        setVal("fit-offset-x", 0);
+        setVal("fit-offset-y", 1.25);
+        setVal("fit-offset-z", 0);
+        setVal("fit-scale", 0.75);
+        setVal("fit-rot-x", 0);
+        setVal("fit-rot-z", 0);
+      } else if (preset === "rear") {
+        setVal("fit-offset-x", 0);
+        setVal("fit-offset-y", 0.6);
+        setVal("fit-offset-z", -1.55);
+        setVal("fit-scale", 0.72);
+        setVal("fit-rot-x", -90);
+        setVal("fit-rot-z", 0);
+      }
+    });
+  });
 
   elBtnJoinObject.addEventListener("click", function () {
     const space = getCurrentSpace();
@@ -3336,6 +3453,9 @@
     document.getElementById("join-primary-label").textContent = (primary.label || primary.type) + " [" + primary.id + "]";
     document.getElementById("join-new-name").value = (primary.label || primary.type) + " Combo";
     document.getElementById("join-error").classList.add("hidden");
+    const fitRadio = document.querySelector("input[name='join-mode'][value='fit']");
+    if (fitRadio) fitRadio.checked = true;
+    syncJoinModalModeUI();
 
     const listEl = document.getElementById("join-candidates-list");
     listEl.innerHTML = "";
@@ -3344,14 +3464,14 @@
     });
 
     if (others.length === 0) {
-      listEl.innerHTML = '<span class="muted">Add at least one more object to your Space to join with!</span>';
+      listEl.innerHTML = '<span class="muted">Add at least one more object to your Space to fit or combine!</span>';
     } else {
       others.forEach(function (o) {
         const label = document.createElement("label");
         label.style.cssText = "display:flex;align-items:center;gap:8px;cursor:pointer;padding:2px 0";
         label.innerHTML =
           '<input type="checkbox" value="' + escapeHtml(o.id) + '" />' +
-          "<span>" + escapeHtml(o.label || o.type) + " (" + escapeHtml(o.type) + ")</span>";
+          "<span>" + escapeHtml(o.label || o.type) + " (" + escapeHtml(o.type) + (o.attachedToId ? ", mounted" : "") + ")</span>";
         listEl.appendChild(label);
       });
     }
@@ -3365,10 +3485,42 @@
       return cb.value;
     });
     const errEl = document.getElementById("join-error");
+    const modeEl = document.querySelector("input[name='join-mode']:checked");
+    const mode = modeEl ? modeEl.value : "fit";
 
     if (!primary || checkedIds.length === 0) {
-      errEl.textContent = "Select at least one other object to join with!";
+      errEl.textContent = "Select at least one other object first!";
       errEl.classList.remove("hidden");
+      return;
+    }
+
+    if (mode === "fit") {
+      const children = (space.objects || []).filter(function (o) {
+        return checkedIds.includes(o.id) && o.id !== primary.id;
+      });
+      if (children.length === 0) return;
+      const degToRad = Math.PI / 180;
+      const ox = Number(document.getElementById("fit-offset-x").value) || 0;
+      const oy = Number(document.getElementById("fit-offset-y").value) || 0;
+      const oz = Number(document.getElementById("fit-offset-z").value) || 0;
+      const sc = Math.max(0.2, Math.min(2.5, Number(document.getElementById("fit-scale").value) || 0.72));
+      const rx = Number(((Number(document.getElementById("fit-rot-x").value) || 0) * degToRad).toFixed(3));
+      const rz = Number(((Number(document.getElementById("fit-rot-z").value) || 0) * degToRad).toFixed(3));
+
+      pushUndoSnapshot();
+      children.forEach(function (child, idx) {
+        child.attachedToId = primary.id;
+        child.attachOffset = [Number((ox + idx * 0.45).toFixed(2)), oy, oz];
+        child.attachScale = sc;
+        child.rotX = rx;
+        child.rotZ = rz;
+      });
+      window.CognifyLogic.syncAttachments(space);
+      state.selectedObjectId = children[0].id;
+      closeModal("modal-join");
+      syncLogicForCurrentSpace();
+      renderAll();
+      showWorldToast('Fitted "' + (children[0].label || "Item") + '" onto "' + (primary.label || "Host") + '"!');
       return;
     }
 
