@@ -1,6 +1,6 @@
 // Three.js 3D Space Renderer supporting 4 selectable graphic styles and live social widgets.
 window.CognifyScene3D = (function () {
-  function createSceneController(container, callbacks) {
+  function createSceneController(container, callbacks, { fixtureReadOnly = false, presenting = true, nativeLayer = false } = {}) {
     if (!window.THREE) {
       return {
         available: false,
@@ -110,6 +110,8 @@ window.CognifyScene3D = (function () {
     let pitch = 0.42;
     let distance = 15;
     const keysPressed = new Set();
+    let fixtureStep = null;
+    const pressed = key => keysPressed.has(key) || fixtureStep?.key === key;
     let dragging = false;
     let dragDistance = 0;
     let lastMouseX = 0;
@@ -157,6 +159,7 @@ window.CognifyScene3D = (function () {
     let draggedObjectId = null;
     const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const dragOffset = new THREE.Vector3();
+    const dragOrigin = new THREE.Vector3();
     const planeIntersect = new THREE.Vector3();
 
     let celGradientTex = null;
@@ -594,6 +597,47 @@ window.CognifyScene3D = (function () {
           speed: 0.9 + (i % 3) * 0.25
         });
       }
+    }
+
+    let gardenTerrain;
+    function buildGardenTerrain() {
+      if (gardenTerrain) return;
+      gardenTerrain = new THREE.Group();
+      scene.add(gardenTerrain);
+      function boxes(color, items) {
+        const geometry = new THREE.BoxGeometry();
+        const material = new THREE.MeshStandardMaterial({color, roughness: .96});
+        const batch = new THREE.InstancedMesh(geometry, material, items.length);
+        const matrix = new THREE.Matrix4();
+        items.forEach(([x,y,z,w,h,d], index) => {
+          matrix.makeScale(w,h,d).setPosition(x,y,z);
+          batch.setMatrixAt(index,matrix);
+        });
+        gardenTerrain.add(batch);
+      }
+      boxes("#8f8065", [[0,-.68,0,19.6,1.1,19.6]]);
+      boxes("#71876d", [[0,-.19,0,19.7,.38,19.7]]);
+      boxes("#95a477", [[0,.006,-.7,13,.025,8.7]]);
+      boxes("#d3bd95", [
+        [-.48,.025,1.43,9.4,.034,1.05], [.45,.025,-.67,1.14,.034,3.15],
+        ...Array.from({length:5}, (_,i)=>[-.48,.021,2.24+i*.42,.62,.031,.27])
+      ]);
+      boxes("#9a8a70", [[3.24,.028,-.49,3.36,.038,1.86]]);
+      boxes("#795943", [
+        ...Array.from({length:8}, (_,i)=>[-5.73+i*.91,.29,-4.38,.12,.58,.12]),
+        [-2.55,.35,-4.38,6.45,.095,.095]
+      ]);
+    }
+
+    function releaseGardenTerrain() {
+      if (!gardenTerrain) return;
+      gardenTerrain.removeFromParent();
+      for (const batch of gardenTerrain.children) {
+        batch.geometry.dispose();
+        batch.material.dispose();
+        batch.dispose();
+      }
+      gardenTerrain = null;
     }
 
     function buildFloor(style, space) {
@@ -2208,8 +2252,32 @@ window.CognifyScene3D = (function () {
       cyberCandidates.push(strideRig);
     }
 
+    function releaseFixtureWorld() {
+      const resources = new Set();
+      worldGroup.traverse(node => {
+        if (node.geometry) resources.add(node.geometry);
+        if (node.isInstancedMesh) resources.add(node);
+        if (!node.material) return;
+        for (const material of [].concat(node.material)) {
+          resources.add(material);
+          for (const value of Object.values(material)) if (value?.isTexture) resources.add(value);
+        }
+      });
+      worldGroup.clear();
+      for (const resource of resources) resource.dispose();
+    }
+
     function renderState(state) {
+      const wasGarden = currentState?.garden;
       currentState = state;
+      if (wasGarden !== state.garden && (wasGarden || state.garden)) {
+        renderer.shadowMap.enabled = !state.garden;
+        renderer.domElement.style.touchAction = state.garden ? "none" : "";
+        renderer.setPixelRatio(state.garden
+          ? Math.min(window.devicePixelRatio || 1, state.economy ? .65 : 1)
+          : Math.min(window.devicePixelRatio || 1, 2));
+        handleResize();
+      }
       const presets = window.CognifyPresets;
       const style = presets.GRAPHIC_STYLES[state.graphicStyle] || presets.GRAPHIC_STYLES.voxel;
       const space = state.spaces[state.currentSpaceId] || state.spaces.home;
@@ -2240,7 +2308,25 @@ window.CognifyScene3D = (function () {
       cyberRimLight.color.set(style.rimWarm || "#ff2e97");
       cyberRimLight.intensity = style.id === "cyber" ? 0.64 : style.id === "cozy" ? 0.22 : 0;
 
+      if (state.garden) {
+        skyUniforms.topColor.value.set("#a7c6bb");
+        skyUniforms.horizonColor.value.set("#d9e5d9");
+        scene.background.set("#d9e5d9");
+        scene.fog.color.set("#d9e5d9");
+        ambientLight.intensity = .18;
+        hemiLight.color.set("#fff1d7");
+        hemiLight.groundColor.set("#668477");
+        hemiLight.intensity = state.economy ? 1.03 : .84;
+        sunLight.color.set("#fff0d5");
+        sunLight.intensity = .88;
+        rimLight.color.set("#b6d4dd");
+        rimLight.intensity = .20;
+        cyberRimLight.intensity = 0;
+      }
+
       // Clear worldGroup & runtime animation/light state
+      if (fixtureReadOnly) releaseFixtureWorld();
+      if (wasGarden && !state.garden) releaseGardenTerrain();
       while (worldGroup.children.length > 0) {
         worldGroup.remove(worldGroup.children[0]);
       }
@@ -2253,7 +2339,8 @@ window.CognifyScene3D = (function () {
       cyberCandidates = [];
       hoveredObjectId = null;
 
-      buildFloor(style, space);
+      if (state.garden) buildGardenTerrain();
+      else buildFloor(style, space);
 
       if (window.CognifyLogic && window.CognifyLogic.syncAttachments) {
         window.CognifyLogic.syncAttachments(space);
@@ -2306,6 +2393,7 @@ window.CognifyScene3D = (function () {
       lastMouseY = e.clientY;
       pointerMode = "orbit";
       draggedObjectId = null;
+      if (fixtureReadOnly) return;
 
       setPointerFromEvent(e);
       raycaster.setFromCamera(pointer, camera);
@@ -2325,6 +2413,7 @@ window.CognifyScene3D = (function () {
             0,
             hitGroup.position.z - planeIntersect.z
           );
+          dragOrigin.copy(hitGroup.position);
           pointerMode = "drag_object";
         }
       }
@@ -2370,6 +2459,7 @@ window.CognifyScene3D = (function () {
       updateCameraTransform();
     });
 
+    let nativeRoot = null;
     window.addEventListener("pointerup", function (e) {
       if (!dragging) return;
       dragging = false;
@@ -2385,11 +2475,16 @@ window.CognifyScene3D = (function () {
         return;
       }
 
-      if (dragDistance < 6 && e.target === renderer.domElement) {
+      if (!fixtureReadOnly && dragDistance < 6 && e.target === renderer.domElement) {
         setPointerFromEvent(e);
         raycaster.setFromCamera(pointer, camera);
         const hits = raycaster.intersectObjects(interactiveMeshes, false);
-        if (hits.length > 0) {
+        const nativeHit = nativeRoot && raycaster.intersectObjects(nativeRoot.children, true)[0];
+        let nativeObject = nativeHit?.object;
+        while (nativeObject && nativeObject.parent !== nativeRoot) nativeObject = nativeObject.parent;
+        if (nativeObject && nativeHit.distance < (hits[0]?.distance ?? Infinity)) {
+          callbacks.onSelectNative?.(nativeObject.name);
+        } else if (hits.length > 0) {
           const clickedId = hits[0].object.userData.objectId;
           objectPopSprings[clickedId] = 1.0;
           callbacks.onSelectObject(clickedId, { fromCanvasClick: true });
@@ -2425,6 +2520,7 @@ window.CognifyScene3D = (function () {
     );
 
     window.addEventListener("keydown", function (e) {
+      if (!presenting || document.hidden) return;
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       keysPressed.add(e.key.toLowerCase());
@@ -2445,6 +2541,32 @@ window.CognifyScene3D = (function () {
     window.addEventListener("resize", handleResize);
 
     let rafId = null;
+    let disposed = false;
+    let renderedFrames = 0;
+
+    function syncPresentation() {
+      const active = !disposed && presenting && !document.hidden;
+      if (active && rafId === null) {
+        rafId = requestAnimationFrame(animate);
+      } else if (!active && rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+        keysPressed.clear();
+        fixtureStep = null;
+        if (pointerMode === "drag_object") objectGroupsById[draggedObjectId]?.position.copy(dragOrigin);
+        dragging = false;
+        renderer.domElement.style.cursor = "";
+        pointerMode = null;
+        draggedObjectId = null;
+      }
+    }
+
+    function setPresented(active) {
+      if (presenting === active) return;
+      presenting = active;
+      syncPresentation();
+    }
+    document.addEventListener("visibilitychange", syncPresentation);
     function getInteractionType(obj) {
       if (!obj || obj.visible === false) return "none";
       if (obj.canDrive) return "drive";
@@ -2465,7 +2587,9 @@ window.CognifyScene3D = (function () {
     }
 
     function animate() {
-      rafId = requestAnimationFrame(animate);
+      rafId = null;
+      syncPresentation();
+      if (rafId === null) return;
 
       // WASD / Arrow movement moves the 3D Avatar around the Space
       const moveSpeed = 0.11;
@@ -2476,22 +2600,24 @@ window.CognifyScene3D = (function () {
       const rightX = Math.cos(yaw);
       const rightZ = -Math.sin(yaw);
 
-      if (keysPressed.has("w") || keysPressed.has("arrowup")) {
+      if (pressed("w") || pressed("arrowup")) {
         moveX += forwardX;
         moveZ += forwardZ;
       }
-      if (keysPressed.has("s") || keysPressed.has("arrowdown")) {
+      if (pressed("s") || pressed("arrowdown")) {
         moveX -= forwardX;
         moveZ -= forwardZ;
       }
-      if (keysPressed.has("a") || keysPressed.has("arrowleft")) {
+      if (pressed("a") || pressed("arrowleft")) {
         moveX -= rightX;
         moveZ -= rightZ;
       }
-      if (keysPressed.has("d") || keysPressed.has("arrowright")) {
+      if (pressed("d") || pressed("arrowright")) {
         moveX += rightX;
         moveZ += rightZ;
       }
+
+      if (fixtureStep && --fixtureStep.frames === 0) fixtureStep = null;
 
       const moved = Math.abs(moveX) > 0.001 || Math.abs(moveZ) > 0.001;
       if (moved) {
@@ -2647,14 +2773,64 @@ window.CognifyScene3D = (function () {
       });
 
       renderer.render(scene, camera);
+      renderedFrames++;
     }
 
     updateCameraTransform();
-    animate();
+    syncPresentation();
 
     return {
       available: true,
+      fixture: (fixtureReadOnly || nativeLayer) ? {
+        mount(group) { scene.add(group); return () => scene.remove(group); },
+        mountNative(group) {
+          nativeRoot = group;
+          scene.add(group);
+          return () => {
+            if (nativeRoot === group) nativeRoot = null;
+            scene.remove(group);
+          };
+        },
+        pick(group, event) {
+          if (!group) return null;
+          setPointerFromEvent(event);
+          raycaster.setFromCamera(pointer, camera);
+          const hit = raycaster.intersectObjects(group.children, true)[0]?.object;
+          let root = hit;
+          while (root && root.parent !== group) root = root.parent;
+          return root?.name || null;
+        },
+        overview() {
+          target.set(0, 1.4, -0.9);
+          yaw = 0.46;
+          pitch = 0.59;
+          distance = 22;
+          updateCameraTransform();
+        },
+        rotate(delta) { yaw += delta; updateCameraTransform(); },
+        walk(key) {
+          fixtureStep = { key, frames: 7 };
+        },
+        settings(low, economyScale = 0.75) {
+          renderer.shadowMap.enabled = !low;
+          renderer.setPixelRatio(low ? economyScale : Math.min(window.devicePixelRatio || 1, 2));
+          handleResize();
+        },
+        metrics() {
+          return {
+            renderedFrames,
+            calls: renderer.info.render.calls,
+            triangles: renderer.info.render.triangles,
+            geometries: renderer.info.memory.geometries,
+            textures: renderer.info.memory.textures,
+            position: camera.position.toArray(),
+            avatar: [avatarState.x, avatarState.z],
+            maxTextureSize: renderer.capabilities.maxTextureSize
+          };
+        }
+      } : undefined,
       renderState: renderState,
+      setPresented: setPresented,
       resize: handleResize,
       triggerObjectPop: function (objectId) {
         if (objectId) objectPopSprings[objectId] = 1.0;
@@ -2691,8 +2867,12 @@ window.CognifyScene3D = (function () {
         updateCameraTransform();
       },
       dispose: function () {
-        if (rafId) cancelAnimationFrame(rafId);
+        disposed = true;
+        syncPresentation();
+        document.removeEventListener("visibilitychange", syncPresentation);
         window.removeEventListener("resize", handleResize);
+        if (fixtureReadOnly) releaseFixtureWorld();
+        releaseGardenTerrain();
         renderer.dispose();
       }
     };
