@@ -6,6 +6,12 @@
   const portal = window.CognifyPortal;
 
   let currentUser = null;
+  let foundation = null;
+  const launchOptions = new URLSearchParams(location.search);
+  const unified = launchOptions.get("unified") === "1";
+  const garden = unified && launchOptions.get("garden") === "1";
+  const economy = launchOptions.get("quality") === "economy";
+  let visitRequestId = 0;
   let portalStatus = { online: false, mode: "checking" };
   let onlineSpacesCache = [];
   let onlinePostsCache = [];
@@ -277,6 +283,9 @@
   const sceneController = window.CognifyScene3D.createSceneController(
     document.getElementById("canvas-container"),
     {
+      onSelectNative: function (id) {
+        foundation?.select(id);
+      },
       onSelectObject: function (objectId, meta) {
         state.selectedObjectId = objectId;
         renderAll();
@@ -332,7 +341,8 @@
           logicEngine.updateAvatarProximity(x, z);
         }
       }
-    }
+    },
+    { presenting: state.mode === "world", nativeLayer: unified }
   );
 
   if (!sceneController.available) {
@@ -347,7 +357,12 @@
 
   function renderHeader() {
     const space = getCurrentSpace();
-    elSpaceTitle.textContent = space.title + " (" + space.owner + ")";
+    elSpaceTitle.textContent = garden && isOwnerSpace()
+      ? "Garden Commons (" + space.owner + ")"
+      : space.title + " (" + space.owner + ")";
+    if (garden) document.getElementById("world-hint").textContent = isOwnerSpace()
+      ? "Select a garden object to edit • Drag sky to look • WASD to walk"
+      : "Drag sky to look • WASD to walk • Press E near items";
     elStyleSelect.value = getRenderableState().graphicStyle;
     elStyleSelect.disabled = !isOwnerSpace();
 
@@ -358,6 +373,7 @@
     elViewWorld.classList.toggle("hidden", state.mode !== "world");
     elViewFeed.classList.toggle("hidden", state.mode !== "feed");
     elViewSpaces.classList.toggle("hidden", state.mode !== "spaces");
+    sceneController.setPresented?.(state.mode === "world");
 
     elOwnerQuickActions.classList.toggle("hidden", !isOwnerSpace());
     elCreatorDock.classList.toggle("hidden", !isOwnerSpace());
@@ -564,6 +580,19 @@
 
   function getRenderableState() {
     const activeSpace = getCurrentSpace();
+    if (garden && isOwnerSpace()) {
+      const starterTree = function (object) {
+        return object.id === "obj-tree-1" && object.type === "tree" && object.label === "Starter Tree" &&
+          object.x === -4.5 && object.z === -3.5 && object.rotation === 0 && object.color === "#40916c" &&
+          (object.visible === undefined || object.visible === true) && !object.logic?.length &&
+          Object.keys(object.vars || {}).every(name => name === "active" && object.vars.active === true) &&
+          Object.keys(object).every(name => ["id","type","label","x","z","rotation","color","visible","vars","logic"].includes(name)) &&
+          !activeSpace.objects.some(item => item.attachedToId === object.id);
+      };
+      const objects = activeSpace.objects.filter(object => !starterTree(object));
+      return {...state, garden: true, economy,
+        spaces: {...state.spaces, home: {...activeSpace, objects}}};
+    }
     if (!isOwnerSpace() && activeSpace && activeSpace.graphicStyle) {
       return Object.assign({}, state, { graphicStyle: activeSpace.graphicStyle });
     }
@@ -724,6 +753,7 @@
       sceneController.renderState(renderStateObj);
       sceneController.resize && sceneController.resize();
     }
+    foundation?.sync();
     saveState();
   }
 
@@ -758,12 +788,8 @@
 
     const hasUndoOnly = actions.length === 1 && actions[0].type === "undo";
     if (!hasUndoOnly) {
+      if (!isOwnerSpace()) state.currentSpaceId = "home";
       pushUndoSnapshot();
-    }
-
-    // Ensure building actions happen in the user's own Space
-    if (!isOwnerSpace()) {
-      state.currentSpaceId = "home";
     }
     const space = getCurrentSpace();
 
@@ -993,27 +1019,49 @@
 
   async function handleSparkPrompt(text) {
     const trimmed = (text || "").trim();
-    if (!trimmed) return;
+    const btnSend = document.getElementById("btn-spark-send");
+    if (!trimmed || btnSend.disabled) return;
 
+    const requestedState = state;
+    const requestedSpace = getCurrentSpace();
+    const contextChanged = () => state !== requestedState || getCurrentSpace() !== requestedSpace;
     state.sparkMessages.push({ sender: "user", text: trimmed });
     renderSparkMessages();
-
-    const btnSend = document.getElementById("btn-spark-send");
     btnSend.disabled = true;
     btnSend.textContent = "...";
 
-    const result = await window.CognifySpark.askSpark(
-      trimmed,
-      { currentSpace: getCurrentSpace(), graphicStyle: state.graphicStyle, selectedObjectId: state.selectedObjectId },
-      aiConfig
-    );
+    try {
+      const result = await window.CognifySpark.askSpark(
+        trimmed,
+        { currentSpace: requestedSpace, graphicStyle: state.graphicStyle, selectedObjectId: state.selectedObjectId },
+        aiConfig
+      );
+      if (contextChanged()) return;
 
-    applySparkActions(result.actions);
-    state.sparkMessages.push({ sender: "spark", text: result.reply });
+      const destructive = (result.actions || []).some(function (action) {
+        return action.type === "replace_scene" || action.type === "clear_objects";
+      });
+      if (destructive && (!isOwnerSpace() || !window.confirm(
+        "This Spark action can remove existing objects from your Home. Apply it?"
+      ))) {
+        state.sparkMessages.push({
+          sender: "spark",
+          text: isOwnerSpace() ? "I left your Home unchanged." : "Return to your Home to apply scene changes."
+        });
+        return;
+      }
 
-    btnSend.disabled = false;
-    btnSend.textContent = "Build";
-    renderAll();
+      applySparkActions(result.actions);
+      state.sparkMessages.push({ sender: "spark", text: result.reply });
+    } catch (_) {
+      if (!contextChanged()) {
+        state.sparkMessages.push({ sender: "spark", text: "I couldn't finish that request. Try again." });
+      }
+    } finally {
+      btnSend.disabled = false;
+      btnSend.textContent = "Build";
+      if (state === requestedState) renderAll();
+    }
   }
 
   // Event bindings
@@ -1054,6 +1102,7 @@
   document.getElementById("btn-reset-demo").addEventListener("click", function () {
     state = createInitialState();
     if (currentUser) {
+      if (state !== sessionState) return false;
       state.spaces.home.owner = currentUser.handle;
       state.spaces.home.title = currentUser.handle + "'s Space";
       state.avatar.name = currentUser.handle;
@@ -1294,6 +1343,8 @@
 
   async function visitSpaceById(targetId) {
     if (!targetId) return;
+    const visitId = ++visitRequestId;
+    const visitState = state;
     const myOnlineId = currentUser ? "space-" + safeUserKey(currentUser.id) : null;
     if (myOnlineId && targetId === myOnlineId) {
       targetId = "home";
@@ -1301,11 +1352,13 @@
     if (portalStatus.online && portal && String(targetId).startsWith("space-")) {
       try {
         const res = await portal.getSpace(targetId);
+        if (state !== visitState || visitId !== visitRequestId) return;
         if (res && res.space) {
           state.spaces[targetId] = res.space;
         }
       } catch (_) {}
     }
+    if (state !== visitState || visitId !== visitRequestId) return;
     if (!state.spaces[targetId]) {
       showWorldToast("Could not find that Space yet.");
       return;
@@ -1395,16 +1448,20 @@
 
   async function applySessionUser(user, opts) {
     const options = opts || {};
+    if (!document.getElementById("modal-crafter").classList.contains("hidden")) closeModal("modal-crafter");
     saveState();
     currentUser = user || null;
     const targetKey = getActiveStorageKey();
     const hadSavedLocal = Boolean(localStorage.getItem(targetKey));
     state = loadState(targetKey);
+    foundation?.sync();
+    const sessionState = state;
 
     if (currentUser) {
       if (!hadSavedLocal && !options.isNewSignup && portalStatus.online && portal) {
         try {
           const remote = await portal.getSpace("space-" + safeUserKey(currentUser.id));
+          if (state !== sessionState) return false;
           if (remote && remote.space) {
             state.spaces.home.title = remote.space.title || state.spaces.home.title;
             state.spaces.home.description = remote.space.description || state.spaces.home.description;
@@ -1416,6 +1473,7 @@
           }
         } catch (_) {}
       }
+      if (state !== sessionState) return false;
       state.spaces.home.owner = currentUser.handle;
       if (!state.avatar.name || state.avatar.name === "@you") {
         state.avatar.name = currentUser.handle;
@@ -1431,7 +1489,9 @@
     sceneController.resetAvatarPosition && sceneController.resetAvatarPosition();
     syncLogicForCurrentSpace();
     await Promise.all([refreshOnlineSpaces(), refreshOnlineFeed()]);
+    if (state !== sessionState) return false;
     renderAll();
+    return true;
   }
 
   // Account & Publishing bindings
@@ -1473,7 +1533,7 @@
         res = await portal.login(email, password);
       }
       if (res && res.user) {
-        await applySessionUser(res.user, { isNewSignup: authModalMode === "signup" });
+        if (!await applySessionUser(res.user, { isNewSignup: authModalMode === "signup" })) return;
         closeModal("modal-account");
         showWorldToast("Signed in as " + res.user.handle + "!");
       }
@@ -1504,7 +1564,7 @@
     try {
       if (portalStatus.online && portal) await portal.logout();
     } catch (_) {}
-    await applySessionUser(null);
+    if (!await applySessionUser(null)) return;
     closeModal("modal-account");
     showWorldToast("Logged out cleanly.");
   });
@@ -1844,6 +1904,11 @@
 
   // 1. Object Generator (Prompt + Theme, supports creating & editing Spark/existing items)
   let editingGeneratorObjectId = null;
+  // The Phase 8 cohort can hide standalone creation while retaining editing and shared generator consumers.
+  const legacyCreateEnabled = new URLSearchParams(window.location.search).get("phase8LegacyCreate") !== "off";
+  const legacyCreateButton = document.getElementById("btn-open-generator");
+  legacyCreateButton.classList.toggle("hidden", !legacyCreateEnabled);
+  document.getElementById("btn-gen-drop").classList.toggle("hidden", !legacyCreateEnabled);
 
   function openObjectGenerator(objToEdit) {
     const elBanner = document.getElementById("gen-edit-banner");
@@ -1879,8 +1944,8 @@
     openModal("modal-generator");
   }
 
-  document.getElementById("btn-open-generator").addEventListener("click", function () {
-    openObjectGenerator(null);
+  legacyCreateButton.addEventListener("click", function () {
+    if (legacyCreateEnabled) openObjectGenerator(null);
   });
 
   elBtnEditInGen.addEventListener("click", function () {
@@ -1950,6 +2015,7 @@
   });
 
   document.getElementById("btn-gen-drop").addEventListener("click", function () {
+    if (!legacyCreateEnabled) return;
     const bp = buildFromGeneratorInputs();
     closeModal("modal-generator");
     dropObjectIntoSpace(
@@ -2365,35 +2431,16 @@
     editingRuleId: null,
     draftRule: makeEmptyDraftRule(),
     draftDirty: false,
-    preTestObjectsJson: null,
-    previewVirtualObj: null,
+    previewEngine: null,
     testStatusText: ""
   };
 
-  function restoreCraftPreTestSnapshot() {
-    if (!craftDraft.preTestObjectsJson || !isOwnerSpace()) {
-      craftDraft.preTestObjectsJson = null;
-      return false;
-    }
-    try {
-      const restored = JSON.parse(craftDraft.preTestObjectsJson);
-      const space = getCurrentSpace();
-      if (space && Array.isArray(restored)) {
-        space.objects = restored;
-      }
-    } catch (_) {
-      // ignore malformed snapshot
-    }
-    craftDraft.preTestObjectsJson = null;
-    syncLogicForCurrentSpace();
-    renderAll();
-    return true;
+  function disposeCraftPreview() {
+    if (craftDraft.previewEngine) craftDraft.previewEngine.cleanup();
+    craftDraft.previewEngine = null;
   }
 
-  onCloseCrafterModal = function () {
-    restoreCraftPreTestSnapshot();
-    craftDraft.previewVirtualObj = null;
-  };
+  onCloseCrafterModal = disposeCraftPreview;
 
   function setCraftTab(tabName) {
     craftDraft.activeTab = tabName === "behavior" ? "behavior" : "parts";
@@ -2458,52 +2505,42 @@
     }
     craftEditor.els.errorEl.classList.add("hidden");
 
-    if (!craftDraft.preTestObjectsJson && isOwnerSpace()) {
-      craftDraft.preTestObjectsJson = JSON.stringify(getCurrentSpace().objects || []);
-    }
-
-    let testTarget = null;
-    let previewSuffix = "(sandbox preview — not saved yet)";
-    if (craftDraft.editingObjectId && isOwnerSpace()) {
-      testTarget = (getCurrentSpace().objects || []).find(function (o) {
-        return o.id === craftDraft.editingObjectId;
-      }) || null;
-      if (testTarget) {
-        window.CognifyLogic.ensureObjectDefaults(testTarget);
-        if (hasSelfToggleLightRule([checked.rule]) && testTarget.isLit === undefined) {
-          testTarget.isLit = true;
-        }
-        previewSuffix = "(live Space preview — Cancel reverts, Save keeps changes)";
-      }
-    }
+    disposeCraftPreview();
+    const sandbox = JSON.parse(JSON.stringify(getCurrentSpace()));
+    sandbox.objects = sandbox.objects || [];
+    // Retain cross-object signal targets without running the world's ambient timers.
+    sandbox.objects.forEach(function (obj) {
+      obj.logic = (obj.logic || []).filter(function (rule) {
+        return rule && rule.trigger && rule.trigger.type !== "timer";
+      });
+    });
+    let testTarget = isOwnerSpace() && sandbox.objects.find(function (obj) {
+      return obj.id === craftDraft.editingObjectId;
+    });
     if (!testTarget) {
-      if (!craftDraft.previewVirtualObj) {
-        craftDraft.previewVirtualObj = {
-          id: "craft_preview",
-          type: "custom_build",
-          label: name,
-          interaction: interaction,
-          role: role,
-          color: (craftDraft.parts[0] && craftDraft.parts[0].color) || "#6c8cff",
-          parts: JSON.parse(JSON.stringify(craftDraft.parts)),
-          isLit: true,
-          visible: true,
-          vars: { active: true }
-        };
-      } else {
-        craftDraft.previewVirtualObj.label = name;
-        craftDraft.previewVirtualObj.interaction = interaction;
-        craftDraft.previewVirtualObj.role = role;
-      }
-      testTarget = craftDraft.previewVirtualObj;
+      testTarget = { id: makeId("craft-preview"), color: "#6c8cff", isLit: true, visible: true };
+      sandbox.objects.push(testTarget);
     }
+    Object.assign(testTarget, {
+      type: "custom_build",
+      label: name,
+      interaction: interaction,
+      role: role,
+      parts: JSON.parse(JSON.stringify(craftDraft.parts))
+    });
 
-    logicEngine.testRuleImmediately(testTarget, checked.rule);
-    const logs = logicEngine.getEventLog();
-    const latest = logs[logs.length - 1];
-    const detail = latest ? latest.message : summarizeRule(checked.rule);
-    craftDraft.testStatusText =
-      'Safe Test "' + checked.rule.name + '" -> ' + detail + " " + previewSuffix;
+    const preview = window.CognifyLogic.createEngine({
+      onLogUpdated: function () {
+        const latest = preview.getEventLog()[0];
+        if (!latest) return;
+        craftDraft.testStatusText =
+          'Safe Test "' + checked.rule.name + '" → ' + latest.message + " (preview only)";
+        document.getElementById("craft-test-status").textContent = craftDraft.testStatusText;
+      }
+    });
+    craftDraft.previewEngine = preview;
+    preview.syncSpace(sandbox);
+    preview.testRuleImmediately(testTarget, checked.rule);
     renderCraftBehaviorTab();
   }
 
@@ -2556,8 +2593,7 @@
       craftDraft.draftRule = makeEmptyDraftRule();
     }
     craftDraft.draftDirty = false;
-    craftDraft.preTestObjectsJson = null;
-    craftDraft.previewVirtualObj = null;
+    disposeCraftPreview();
     craftDraft.testStatusText = "";
 
     document.getElementById("craft-name").value = craftDraft.name;
@@ -2779,8 +2815,12 @@
     }
   });
 
-  document.getElementById("btn-open-crafter").addEventListener("click", function () {
+  function openLegacyCraft() {
     openCrafterWithDraft("My Custom Creation", null, null, "none", "none", []);
+  }
+
+  document.getElementById("btn-open-crafter").addEventListener("click", function () {
+    if (!foundation?.open()) openLegacyCraft();
   });
 
   elBtnCustomizeParts.addEventListener("click", function () {
@@ -2852,8 +2892,6 @@
     const partsCopy = JSON.parse(JSON.stringify(craftDraft.parts));
     const rulesCopy = JSON.parse(JSON.stringify(craftDraft.rules));
 
-    // Roll back any temporary sandbox preview effects before saving the edited object cleanly.
-    restoreCraftPreTestSnapshot();
     closeModal("modal-crafter");
 
     if (craftDraft.editingObjectId && isOwnerSpace()) {
@@ -3593,4 +3631,14 @@
   syncLogicForCurrentSpace();
   renderAll();
   initOnlinePortal();
+  if (unified && sceneController.fixture) {
+    import("./unified/workspace.mjs").then(({createWorkspace}) => {
+      foundation = createWorkspace({
+        controller: sceneController,
+        scope: () => ({owner: currentUser?.id ?? null, home: state.currentSpaceId === "home" && isOwnerSpace(), world: state.mode === "world"}),
+        openLegacy: openLegacyCraft, garden, economy,
+      });
+      foundation.sync();
+    }).catch(error => console.error("Native Craft failed to load", error));
+  }
 })();

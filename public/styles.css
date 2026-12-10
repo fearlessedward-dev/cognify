@@ -1366,3 +1366,16 @@ html, body {
 .join-merge-options.hidden {
   display: none;
 }
+
+.unified-workspace {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  padding: 1.25rem;
+  border: 1px solid #a3ad91;
+  border-radius: 1rem;
+  color: #223b30;
+  background: #f8f4e7;
+}
+.unified-workspace::backdrop { background: #182b2490; }
+.unified-workspace div { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .7rem; }
+.unified-workspace button, .unified-workspace select { min-height: 44px; max-width: 100%; }

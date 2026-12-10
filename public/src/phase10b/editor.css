@@ -1,0 +1,59 @@
+.cognify-asset-editor{
+  width:min(720px,calc(100% - 20px));
+  max-height:calc(100dvh - 20px);
+  overflow:auto;
+  border:1px solid #879c85;
+  border-radius:16px;
+  background:#fbf8ee;
+  color:#253c31;
+  padding:18px;
+  box-shadow:0 20px 70px #162d2355;
+}
+.cognify-asset-editor::backdrop{background:#14281eb8}
+.cognify-asset-editor header,.cognify-asset-editor footer,.asset-editor-row{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:9px;
+}
+.cognify-asset-editor header,.cognify-asset-editor footer{justify-content:space-between}
+.cognify-asset-editor h2{font:normal 1.8rem Georgia,serif;margin:0 0 5px}
+.cognify-asset-editor p{margin:4px 0 10px}
+.cognify-asset-editor input,.cognify-asset-editor button,.cognify-asset-editor select{
+  min-height:38px;
+  max-width:100%;
+  background:#edf3e8;
+  color:inherit;
+  border:1px solid #91a58b;
+  border-radius:6px;
+  padding:5px 8px;
+  font:inherit;
+}
+.cognify-asset-editor button{cursor:pointer}
+.cognify-asset-editor button:disabled{opacity:.48;cursor:default}
+.cognify-asset-editor [data-action=save]{background:#395d47;color:#fff}
+.cognify-asset-editor input[type=number]{width:62px}
+.cognify-asset-editor input[type=color]{width:46px;padding:3px}
+.cognify-asset-editor label{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.cognify-asset-editor canvas{
+  display:block;
+  cursor:crosshair;
+  width:min(100%,320px);
+  height:auto;
+  border:1px solid #91a58b;
+  border-radius:6px;
+  margin-bottom:8px;
+}
+.cognify-asset-editor :focus-visible{outline:2px solid #2f6144;outline-offset:3px}
+.asset-editor-workspace{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:14px;
+  margin:14px 0;
+}
+.asset-editor-row,.cognify-asset-editor details{margin:9px 0}
+@media(max-width:620px){
+  .asset-editor-workspace{grid-template-columns:minmax(0,1fr)}
+  .cognify-asset-editor canvas{width:min(100%,235px)}
+  .cognify-asset-editor button,.cognify-asset-editor input,.cognify-asset-editor select{min-height:44px}
+}
