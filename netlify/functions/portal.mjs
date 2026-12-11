@@ -1,4 +1,5 @@
-import { getStore } from "@netlify/blobs";
+import { profileRequest } from "../lib/profile-access.mjs";
+import { getStore, getDeployStore } from "@netlify/blobs";
 import { getUser, signup, login, logout, verifyRequestOrigin } from "@netlify/identity";
 
 const STORE_NAME = "cognify-portal";
@@ -154,6 +155,21 @@ export default async (req) => {
       if (blocked) return blocked;
       await logout();
       return json({ ok: true });
+    }
+
+    const profileMatch = path.match(/^\/profiles\/([a-zA-Z0-9_-]{1,96})$/);
+    if (profileMatch) {
+      const target = profileMatch[1];
+      if (method !== "GET") {
+        const blocked = checkCsrf(req);
+        if (blocked) return blocked;
+      }
+      const user = target === "mine" ? await requireAuthenticatedUser() : null;
+      const store = getDeployStore({ name: "cognify-profiles", consistency: "strong" });
+      const {body,status} = await profileRequest({
+        method,target,user,store,read:()=>readJsonBody(req,48000)
+      });
+      return json(body,status);
     }
 
     const store = portalStore();

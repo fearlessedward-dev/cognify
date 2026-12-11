@@ -22,7 +22,7 @@ test('late owner hydration cannot write into another account state',async()=>{
   const alice=deferred();
   const modal={classList:{contains:()=>true}};
   const context=createContext({
-    document:{getElementById:()=>modal},state:fixture('guest'),currentUser:null,foundation:null,
+    document:{getElementById:()=>modal},state:fixture('guest'),currentUser:null,foundation:null,profiles:null,
     saveState(){},getActiveStorageKey:()=>context.currentUser.handle,
     loadState:owner=>fixture(owner),localStorage:{getItem:()=>null},
     portalStatus:{online:true},portal:{getSpace:()=>alice.promise},safeUserKey:id=>id,
