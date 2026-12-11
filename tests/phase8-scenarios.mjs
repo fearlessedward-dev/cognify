@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 
+import {profileRequest} from '../netlify/lib/profile-access.mjs';
+
+const profileData=new Map();
+const profileStore={get:async key=>profileData.get(key),setJSON:async(key,value)=>profileData.set(key,value),delete:async key=>profileData.delete(key)};
 const accounts=new Map(), spaces=new Map(), feed=[];
 export async function fixturePortal(req,res,path) {
   let input='';
@@ -12,6 +16,11 @@ export async function fixturePortal(req,res,path) {
     if(cookie!==undefined) res.setHeader('Set-Cookie','phase8='+cookie+'; HttpOnly; Path=/; SameSite=Strict');
     res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});
     res.end(JSON.stringify(payload));
+  }
+  if(path.startsWith('/api/portal/profiles/')){
+    const target=path.split('/').at(-1);
+    const {status,body:result}=await profileRequest({method:req.method,target,user,store:profileStore,read:async()=>body});
+    return send(result,status);
   }
   switch(path) {
     case '/api/portal/status':return send({online:true,mode:'phase8-fixture'});

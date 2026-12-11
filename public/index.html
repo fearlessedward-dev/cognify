@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cognify v0.1 — Creation Process Demo</title>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./src/profiles/styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" defer></script>
   <script src="./src/presets.js" defer></script>
   <script src="./src/generator.js" defer></script>
@@ -27,9 +28,10 @@
       </div>
 
       <nav class="mode-switch" aria-label="Primary view switch">
-        <button class="mode-btn active" id="btn-mode-world" data-mode="world">3D Space View</button>
-        <button class="mode-btn" id="btn-mode-feed" data-mode="feed">Classic Social Feed</button>
-        <button class="mode-btn" id="btn-mode-spaces" data-mode="spaces">Visit Spaces</button>
+        <button class="mode-btn active" id="btn-mode-world" data-mode="world">Commons</button>
+        <button class="mode-btn" id="btn-mode-feed" data-mode="feed">Feed</button>
+        <button class="mode-btn" id="btn-mode-spaces" data-mode="spaces">Explore</button>
+        <button class="mode-btn" id="btn-mode-profiles" data-mode="profiles">Profiles</button>
       </nav>
 
       <div class="topbar-actions">
@@ -158,6 +160,8 @@
           </div>
         </div>
       </section>
+
+      <section class="profiles-stage hidden" id="view-profiles" aria-label="Profiles"></section>
 
       <!-- Classic Social Feed View -->
       <section class="feed-stage hidden" id="view-feed">

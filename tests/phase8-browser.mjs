@@ -11,7 +11,7 @@ const server=createServer(async(req,res)=>{
   const p=pathname==='/'?'/index.html':pathname;
   if (p.startsWith('/api/')) return await fixturePortal(req,res,p);
   const data=p==='/three.js'?three:readFileSync(root+p);
-  res.setHeader('Content-Type',(p.endsWith('.js')||p.endsWith('.mjs'))?'application/javascript':p.endsWith('.css')?'text/css':'text/html');
+  res.setHeader('Content-Type',(p.endsWith('.js')||p.endsWith('.mjs'))?'application/javascript':p.endsWith('.css')?'text/css':p.endsWith('.jpg')?'image/jpeg':'text/html');
   res.end(p.endsWith('.html')?String(data).replace('https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js','/three.js'):data);
  } catch {res.writeHead(404).end();}
 });
@@ -47,7 +47,10 @@ try {
  };
  await call('Runtime.enable');await call('Page.enable');
  await call('Emulation.setDeviceMetricsOverride',{width:1000,height:700,deviceScaleFactor:1,mobile:false});
- if(process.env.COGNIFY_GARDEN==='1'){
+ if(process.env.COGNIFY_PROFILES==='1'){
+   const {runProfiles}=await import('./profile-browser-scenario.mjs');
+   await runProfiles({call,evaluate,open});
+ } else if(process.env.COGNIFY_GARDEN==='1'){
    const {runGarden} = await import('./garden-browser-scenario.mjs');
    await runGarden({call,evaluate,open});
  } else if(process.env.COGNIFY_UNIFIED==='1'){

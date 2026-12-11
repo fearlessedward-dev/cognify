@@ -7,6 +7,7 @@
 
   let currentUser = null;
   let foundation = null;
+  let profiles = null;
   const launchOptions = new URLSearchParams(location.search);
   const unified = launchOptions.get("unified") === "1";
   const garden = unified && launchOptions.get("garden") === "1";
@@ -104,6 +105,8 @@
   }
 
   let state = loadState();
+  if (launchOptions.get("profile")) state.mode = "profiles";
+  else if (launchOptions.get("view") === "world") { state.mode = "world"; state.currentSpaceId = "home"; }
   let aiConfig = loadAiConfig();
 
   function saveState() {
@@ -368,11 +371,13 @@
 
     document.querySelectorAll(".mode-btn").forEach(function (btn) {
       btn.classList.toggle("active", btn.dataset.mode === state.mode);
+      btn.setAttribute("aria-pressed", String(btn.dataset.mode === state.mode));
     });
 
     elViewWorld.classList.toggle("hidden", state.mode !== "world");
     elViewFeed.classList.toggle("hidden", state.mode !== "feed");
     elViewSpaces.classList.toggle("hidden", state.mode !== "spaces");
+    document.getElementById("view-profiles").classList.toggle("hidden", state.mode !== "profiles");
     sceneController.setPresented?.(state.mode === "world");
 
     elOwnerQuickActions.classList.toggle("hidden", !isOwnerSpace());
@@ -624,7 +629,9 @@
 
       card.innerHTML =
         '<div class="post-card-header">' +
-        '<span class="post-author">' + escapeHtml(post.author) + "</span>" +
+        (post.authorId
+          ? '<button class="post-author profile-author" data-open-profile="' + escapeHtml(post.authorId) + '">' + escapeHtml(post.author) + '</button>'
+          : '<span class="post-author">' + escapeHtml(post.author) + '</span>') +
         '<span class="post-tag">#' + escapeHtml(post.tag || "showcase") + " &bull; " + escapeHtml(formatShortTime(post.createdAt)) + "</span>" +
         "</div>" +
         '<p class="post-body">' + escapeHtml(post.text) + "</p>" +
@@ -686,7 +693,8 @@
         "</div>" +
         '<button class="btn ' + (isCurrent ? "btn-secondary" : "btn-primary") + '" data-visit-space="' + escapeHtml(effectiveTarget) + '">' +
         (isCurrent ? "Currently Inside" : "Visit in 3D") +
-        "</button>";
+        "</button>" + (space.ownerId ? '<button class="btn btn-secondary" data-open-profile="' +
+          escapeHtml(space.ownerId) + '">View profile</button>' : "");
       elSpacesGrid.appendChild(card);
     });
   }
@@ -1064,6 +1072,19 @@
     }
   }
 
+  function showProfile(id) {
+    if (!profiles) return;
+    state.mode = "profiles";
+    syncLogicForCurrentSpace();
+    renderAll();
+    profiles.openPublic(id);
+  }
+
+  document.addEventListener("click", function (event) {
+    const trigger = event.target.closest("[data-open-profile]");
+    if (trigger) showProfile(trigger.dataset.openProfile);
+  });
+
   // Event bindings
   document.querySelectorAll(".mode-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -1371,6 +1392,7 @@
     syncLogicForCurrentSpace();
     renderAll();
     showWorldToast("Entered " + state.spaces[targetId].title);
+    return true;
   }
 
   async function publishCurrentHomeSpace(customTitle, customDesc) {
@@ -1456,6 +1478,7 @@
     state = loadState(targetKey);
     foundation?.sync();
     const sessionState = state;
+    profiles?.sync();
 
     if (currentUser) {
       if (!hadSavedLocal && !options.isNewSignup && portalStatus.online && portal) {
@@ -3630,7 +3653,30 @@
   renderDragTray();
   syncLogicForCurrentSpace();
   renderAll();
-  initOnlinePortal();
+  import("./profiles/view.mjs").then(({mountProfiles}) => {
+    profiles = mountProfiles({
+      root:document.getElementById("view-profiles"),
+      scope:()=>({id:currentUser?.id ?? null, handle:currentUser?.handle}),
+      visit:id=>visitSpaceById(!id || id===currentUser?.id ? "home" : "space-" + safeUserKey(id)),
+      activity:id=>getCombinedPosts().filter(post=>id ? post.authorId===id : post.author==="@you"),
+      openGuestbook:openGuestbookModal,
+      openSpark:async ()=>{
+        if(await visitSpaceById("home")) document.getElementById("spark-input").focus();
+      },
+    });
+    initOnlinePortal().then(()=>{
+      if (launchOptions.get("profile")) showProfile(launchOptions.get("profile"));
+      else if(launchOptions.get("view")==="world") {
+        state.currentSpaceId="home";
+        state.mode="world";
+        renderAll();
+      }
+    });
+  }).catch(error=>{
+    document.getElementById("view-profiles").textContent="Profiles are temporarily unavailable.";
+    console.error(error);
+    initOnlinePortal();
+  });
   if (unified && sceneController.fixture) {
     import("./unified/workspace.mjs").then(({createWorkspace}) => {
       foundation = createWorkspace({
