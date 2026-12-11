@@ -1,6 +1,6 @@
 # Cognify Social Experience and Modular Profiles
 
-Start from Unified Foundation commit `7e17708a7928b9bc94defc88aa9b78a11b90c06e`. The social branch is `integration/social-consolidation`. Navigate using **Profiles**, choose a starter, and select **Customize this starter**. On a phone, tap **Browse profiles** to reveal the starters and profile discovery.
+Start from Unified Foundation commit `7e17708a7928b9bc94defc88aa9b78a11b90c06e`. The social branch is `integration/social-consolidation`. Open `/?view=profiles` or navigate using **Profiles**, choose a starter, and select **Customize this starter**. On a phone, tap **Browse profiles** to reveal the starters and profile discovery.
 
 ## Editing and sharing
 

@@ -105,7 +105,7 @@
   }
 
   let state = loadState();
-  if (launchOptions.get("profile")) state.mode = "profiles";
+  if (launchOptions.get("profile") || launchOptions.get("view") === "profiles") state.mode = "profiles";
   else if (launchOptions.get("view") === "world") { state.mode = "world"; state.currentSpaceId = "home"; }
   let aiConfig = loadAiConfig();
 
@@ -1092,6 +1092,10 @@
       syncLogicForCurrentSpace();
       if (state.mode === "feed") refreshOnlineFeed();
       if (state.mode === "spaces") refreshOnlineSpaces();
+      if (state.mode === "profiles") {
+        profiles?.refresh();
+        refreshOnlineFeed();
+      }
       renderAll();
     });
   });
@@ -1351,6 +1355,7 @@
       if (Array.isArray(res.posts)) {
         onlinePostsCache = res.posts;
         renderFeed();
+        if (state.mode === "profiles") profiles?.refresh();
         if (state.mode === "world") {
           let renderStateObj = getRenderableState();
           if (onlinePostsCache.length > 0) {
@@ -3666,6 +3671,11 @@
     });
     initOnlinePortal().then(()=>{
       if (launchOptions.get("profile")) showProfile(launchOptions.get("profile"));
+      else if(launchOptions.get("view")==="profiles") {
+        state.mode="profiles";
+        syncLogicForCurrentSpace();
+        renderAll();
+      }
       else if(launchOptions.get("view")==="world") {
         state.currentSpaceId="home";
         state.mode="world";

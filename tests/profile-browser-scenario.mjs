@@ -24,15 +24,21 @@ export async function runProfiles({call,evaluate,open}) {
     writeFileSync(join(evidence,name+'.png'),Buffer.from(data,'base64'));
   }
   await call('Emulation.setDeviceMetricsOverride',{width:1320,height:920,deviceScaleFactor:1,mobile:false});
-  await open('/');
+  await open('/?view=profiles');
   await click('#btn-mode-profiles');
   await wait(q('.profile-board h1')+'?.textContent==="The Curiosity Engine"');
-  await evaluate(`Promise.all([...document.querySelectorAll('.profile-board img')].map(i=>i.decode().catch(()=>{})))`);
+  await evaluate(`Promise.race([
+    Promise.all([...document.querySelectorAll('.profile-board img')].map(i=>{i.loading='eager';return i.decode().catch(()=>{});})),
+    new Promise(resolve=>setTimeout(resolve,2500))
+  ])`);
   await screenshot('01-curiosity-engine');
   for (const [name,file] of [['The Aquarium','02-aquarium'],['The Creator’s Workshop','03-workshop'],['Minimalist','04-minimalist']]) {
     await press(name,'.profile-rail');
     await wait(q('.profile-board h1')+'?.textContent==='+JSON.stringify(name));
-    await evaluate(`Promise.all([...document.querySelectorAll('.profile-board img')].map(i=>i.decode().catch(()=>{})))`);
+    await evaluate(`Promise.race([
+    Promise.all([...document.querySelectorAll('.profile-board img')].map(i=>{i.loading='eager';return i.decode().catch(()=>{});})),
+    new Promise(resolve=>setTimeout(resolve,2500))
+  ])`);
     await screenshot(file);
   }
   await press('Customize this starter','.profile-toolbar');

@@ -273,7 +273,11 @@ export function mountProfiles({root,scope,visit,activity,openGuestbook,openSpark
     board.dataset.spacing=display.spacing;
     if(display.image) board.style.backgroundImage='linear-gradient(var(--bg),transparent),url('+JSON.stringify(display.image)+')';
     const hero=element('header',null,'profile-hero');
-    if(display.banner) hero.append(image(display.banner,''));
+    if(display.banner) {
+      const banner=image(display.banner,'');
+      banner.loading='eager';
+      hero.append(banner);
+    }
     const intro=element('div',null,'profile-intro');
     if(display.avatar) intro.append(image(display.avatar,'Profile picture'));
     const heading=element('div');
@@ -468,5 +472,5 @@ export function mountProfiles({root,scope,visit,activity,openGuestbook,openSpark
     form.append(message,footer);
   }
   sync();
-  return {sync,openPublic};
+  return {sync,openPublic,refresh:render};
 }
